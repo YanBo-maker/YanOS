@@ -1011,3 +1011,33 @@ Issue #179 的分层检查范围说明已本地完成：[检查器](../tests/lay
 ## 2026-11-03：0045交付前本地验收状态
 
 0045 MCP图工具已完成本地验收、独立dsh审核与总审：可按来源身份查询显式概念和命题并读取原文。[规格与验收](specs/0045-graph-mcp-tools.md#verify-执行记录)。本阶段发布与远端CI待执行，尚未交付主线；前端保持预留。
+
+## 2026-12-01：Issue #200 文档清理归档（从 STATUS.md 收敛移出的阶段细目与旧段落）
+
+以下段落原位于 `docs/STATUS.md`（`main` `87811b9`）的「已交付能力」「覆盖边界」和「下一步」中；按 Issue #200 与 0034 R6 将 `STATUS.md` 收敛为每份规格一行能力摘要、移除历史阶段计数与过期快照，原样归档于此：
+
+- 0045 MCP图工具：可选开启图列表/概念查询，来源绑定原文读取；[PR #196](https://github.com/YanBo-maker/YanOS/pull/196)、[规格](specs/0045-graph-mcp-tools.md)。
+- 0044 显式知识图：跨文件概念聚合、类型化命题及完整块出处，独立只读Host接口；[PR #193](https://github.com/YanBo-maker/YanOS/pull/193)、[规格](specs/0044-evidence-knowledge-graph.md)。
+- 0043 性能验收归并：默认单一实际入口，保留生产建盘、独立复轮及完整预算判据；已随[PR #189](https://github.com/YanBo-maker/YanOS/pull/189)合入main。[0043](specs/0043-performance-validation-dedup.md)
+- 0035 dsh 双库真实试用已在独立样本镜像完成，经确认保存记录并由重启 MCP 与生产 Guest 读回；接入文档已完成独立对齐。[接入说明](dsh-mcp-quickstart.md)
+- 0035 写工具参考自动核对已随 [PR #87](https://github.com/YanBo-maker/YanOS/pull/87) 合入 main：真实工具列表比较与纯检查器自测分别运行。[工具说明](mcp-write-tools.md)
+- 0036 多块目录与容量分配（R1–R3）、查询性能优化（R8）已在 main；R4/R6 大容量终端、Host 和 MCP 检索已随 PR #81 合入 main（`79c8e44`）。[0036](specs/0036-yanfs-multi-block-directory.md)，[PR #81](https://github.com/YanBo-maker/YanOS/pull/81)
+- 0036 R7 离线迁移已随 PR #82 合入 main（`26c25fc`）；可复制镜像和附件，保留槽号与库身份。[PR #82](https://github.com/YanBo-maker/YanOS/pull/82)
+- 0036 R7附件EOF探测的EINTR修复已随[PR #94](https://github.com/YanBo-maker/YanOS/pull/94)合入main（`203825a`）；只重试受中断的单次读取，原错误分类与清理保持。[验证记录](specs/0036-yanfs-multi-block-directory.md#r7-issue-83附件eof探测的eintr处理2026-10-27)
+- 0036 R7镜像符号链接入口的默认测试检查真实附件、诱饵隔离、来源身份与旁锁位置。[PR #95](https://github.com/YanBo-maker/YanOS/pull/95)，[测试入口](../tests/run_yanfs_migrate_symlink.py)，[验收依据](specs/0036-yanfs-multi-block-directory.md#0036-r7离线迁移库身份不变)
+- 0036 R8 历史行为对比重跑入口已随[PR #92](https://github.com/YanBo-maker/YanOS/pull/92)合入main（`d28c729`）；完整历史比较由操作员运行，默认门禁核对夹具和判定器。[入口](../tests/guest/run_yanfs_r8_parity.py)，[验证记录](specs/0036-yanfs-multi-block-directory.md#verify-执行记录)
+- 0040 4095性能门禁与局部优化已随[PR #93](https://github.com/YanBo-maker/YanOS/pull/93)合入main（`552dcde`），阶段历史保留。[0040](specs/0040-4095-file-performance.md)
+- 0036 R3已提供执行侧内存验收与独立预算测量；发布、合入和最新检查见[PR #97](https://github.com/YanBo-maker/YanOS/pull/97)。[验收依据](specs/0036-yanfs-multi-block-directory.md#0036-r3内存按实际容量分配)
+- 0036 R7提供Linux故障符号核对入口，读取实际二进制与链接选项；故障运行逻辑和数据oracle保持。[Issue #84](https://github.com/YanBo-maker/YanOS/issues/84)，[检查入口](../tests/run_yanfs_migrate_symbols.py)
+- 0036 R1已归并格式化参数校验，并补充边界、前导零和错误路径的CLI验收；已随[PR #98](https://github.com/YanBo-maker/YanOS/pull/98)合入main（`55069e9`），原有使用方式保持。[验证记录](specs/0036-yanfs-multi-block-directory.md#r1-issue-63格式化参数校验归并2026-10-29)
+- 0041 元数据的 MCP 只读面：`yanos_note_meta` 返回一篇笔记的 title/created/modified/tag/link 与 `has_header`，`yanos_note_list` 返回全库名单并支持 tag AND 筛选（沿 0027:83 全库预检），两者都由 `--allow-meta` 单独开启、与 `--allow-write` 正交；默认态与 0033 六工具逐字节相同。已随[PR #109](https://github.com/YanBo-maker/YanOS/pull/109)（`b994150`）与[PR #113](https://github.com/YanBo-maker/YanOS/pull/113)合入main。[0041](specs/0041-note-meta-mcp-tool.md)，[决策 0005](decisions/0005-note-meta-mcp-tool.md)
+- 0042 持续文档结构检查。[0042](specs/0042-continuous-doc-invariants.md)，实现提交[`a5e6f4d`](https://github.com/YanBo-maker/YanOS/commit/a5e6f4d618ba7891834445e6dacdbc34ee8bd898)。
+- Issue #179 已补充分层门禁的检测范围说明；检查逻辑保持原样，未把字面扫描提升为预处理或完整依赖证明。[说明](../tests/layering_gate.py)
+
+覆盖边界与下一步旧快照原文：
+
+- Linux CI（[`build.yml`](../.github/workflows/build.yml)，`abe4b93`）打开 `YAN_BUILD_SEMANTIC` 因此构建 `yan_mcp`；windows-2022 不传该开关故不构建，但**不依赖该开关的 Host 侧测试仍会注册**（实测注册总数：关 145 项、开 174 项）。注册与强制检查项、artifact 内容与保留期见该文件；工件不含生产二进制，不能据此重新哈希。
+- PR #85 精确 head `30916a6` 的远端 CI 已核对通过；实际 dsh 试用单独记录在 0035 VERIFY，不算默认 CI 覆盖。
+- 下一步旧文：[决策 0001](decisions/0001-roadmap-A-D-B.md) 的 A 与 D 的 CI 部分已经落在 main。B 的写工具代码已在 main（见 [0035](specs/0035-agent-writable-knowledge.md)）。C（U-mode / syscall）仍暂缓。0035 的规格状态仍是 Approved。
+
+**测量caveat**：上文「实测注册总数：关 145 项、开 174 项」为 `abe4b93` 时点的历史快照，后续阶段（0041–0045 及门禁补充）继续注册了新测试，该历史数字不代表当前主线注册总数。
