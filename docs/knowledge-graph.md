@@ -2,7 +2,7 @@
 
 图把笔记中显式记录的概念、关系和原文出处组织起来，供Agent从已有知识解释新内容。笔记内容按项目所有者声明视为已理解知识；图不评估掌握程度。普通正文仍然是知识来源，没有图声明不表示用户不懂。
 
-Host命令和C接口由[0044](specs/0044-evidence-knowledge-graph.md)定义，实施与验收状态见[STATUS](STATUS.md)。图形前端和自动关系抽取保持预留；可选MCP接入由[0045](specs/0045-graph-mcp-tools.md)扩展，交付状态以STATUS为准。
+Host命令和C接口由[0044](specs/0044-evidence-knowledge-graph.md)定义，可选MCP图工具由[0045](specs/0045-graph-mcp-tools.md)定义，实施与覆盖边界见[STATUS](STATUS.md)。图形前端和自动关系抽取保持预留。
 
 ## 在笔记中记录关系
 
@@ -58,7 +58,7 @@ result = subprocess.run(
 graph = json.loads(result.stdout)
 ```
 
-取得关系的where后，可用现有`yanos_block_read`读取完整原文：name取where.file，block_id取where.block_id，expected_source取本次graph.source_sha256。长块按[0033分页规则](specs/0033-block-mcp-navigation.md)继续读取；来源变化后重新查询，不把旧出处和新正文拼在一起。现有MCP服务的启动与工具列表保持，参见[接入说明](dsh-mcp-quickstart.md)。
+取得关系的where后，可用现有`yanos_block_read`读取完整原文：name取where.file，block_id取where.block_id，expected_source取本次graph.source_sha256。长块按[0033分页规则](specs/0033-block-mcp-navigation.md)继续读取；来源变化后重新查询，不把旧出处和新正文拼在一起。也可直接在MCP服务中启用图工具（见下节与[接入说明](dsh-mcp-quickstart.md)）。
 
 Agent应根据具体命题和原文条件解释，不能因为两个概念都出现，或图里存在一条间接路径，就声称相应关系已经记录。NOT_FOUND只表示没有匹配的显式概念，可继续使用已有全文/语义检索寻找普通正文依据，不能将其翻译成“用户不懂”。
 

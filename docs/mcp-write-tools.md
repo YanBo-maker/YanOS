@@ -1,6 +1,6 @@
 # 写入类 MCP 工具
 
-本文说明 `yan_mcp` 的 `--allow-write`、两个写工具、镜像旁的锁文件，以及 `notes.img` 和 `learning.img` 怎么各起一个进程。写工具的 `inputSchema`、`outputSchema` 和 `annotations` 从 [`tools/mcp_note.c`](../tools/mcp_note.c) 的工具 JSON 解析得到，与源码逐字段相同；该文件自 `2921fed98a55358bb97282b0181072a2769b4e76`（[PR #55](https://github.com/YanBo-maker/YanOS/pull/55) 的合并提交）起未改动，所以本页写工具字段的逐字段说明仍以它为据。其余段落只说明这些字段怎么调用。
+本文说明 `yan_mcp` 的 `--allow-write`、两个写工具、镜像旁的锁文件，以及 `notes.img` 和 `learning.img` 怎么各起一个进程。写工具的 `inputSchema`、`outputSchema` 和 `annotations` 从 [`tools/mcp_note.c`](../tools/mcp_note.c) 的工具 JSON 解析得到，与源码逐字段相同；其中 `tool_json` 定义自 `2921fed98a55358bb97282b0181072a2769b4e76`（[PR #55](https://github.com/YanBo-maker/YanOS/pull/55) 的合并提交）起未改动（`581fa79` 仅调整打开镜像时的加锁返回码映射，未改 schema 与注解），所以本页写工具字段的逐字段说明仍以它为据。其余段落只说明这些字段怎么调用。
 
 `mcp_note` 在实际 `--allow-write` 服务上读取 `tools/list`，逐项比较本页两个工具的名称、description、annotations、inputSchema 和 outputSchema；字段或类型不同、文档缺失或 JSON 损坏都会让测试失败。检查器在 [`tests/mcp_write_docs.py`](../tests/mcp_write_docs.py)，文档中的 create 输入结构仍通过明确引用与 replace 共享。这次工具列表查询不打开镜像或模型。
 
@@ -8,15 +8,15 @@
 
 规格见 [0035](specs/0035-agent-writable-knowledge.md)，并发裁定见 [0002](decisions/0002-B-write-concurrency.md)。始终可见的六个只读工具协议见 [0031](specs/0031-mcp-retrieval-tools.md) 和 [0033](specs/0033-block-mcp-navigation.md)。
 
-另有两个只读工具（`yanos_note_meta` 单文件元数据、`yanos_note_list` 全库名单与 tag AND 筛选）由**独立开关 `--allow-meta`** 门控，与本文的 `--allow-write` 正交，见 [0041](specs/0041-note-meta-mcp-tool.md)。因此 `tools/list` 有四种形态：不带开关 6 个、仅 `--allow-meta` 8 个、仅 `--allow-write` 8 个、两者同开 10 个（顺序为六只读 → meta → list → create → replace）。`--allow-meta` 只影响只读工具是否出现，不影响本文任何写工具行为。
+此外，元数据只读工具（`yanos_note_meta`、`yanos_note_list`）由独立开关 `--allow-meta` 门控（[0041](specs/0041-note-meta-mcp-tool.md)），知识图只读工具（`yanos_graph_list`、`yanos_graph_query`）由独立开关 `--allow-graph` 门控（[0045](specs/0045-graph-mcp-tools.md)），三者彼此正交。`tools/list` 按固定顺序拼接已启用组：始终可见的六只读 →（`--allow-meta` 的 meta、list）→（`--allow-write` 的 create、replace）→（`--allow-graph` 的 graph_list、graph_query），共 8 种开关组合（6 至 12 个工具）。`--allow-meta` 与 `--allow-graph` 只影响对应只读工具是否出现，不影响本文任何写工具行为。
 
 ## `--allow-write`
 
 `yan_mcp` 的四个路径参数仍然必填：`--disk-image`、`--index`、`--model`、`--runner`。`--allow-write` 是不带值的开关，写两次会以退出码 2 打印 `ERROR USAGE`（[`tools/yan_mcp.c`](../tools/yan_mcp.c) 的 `options`）。默认关闭。
 
-关闭时，`tools/list` 只有始终可见的六个只读工具（带 `--allow-meta` 时再加上那两个 meta 工具，见上节）。调用 `yanos_note_create` 或 `yanos_note_replace` 走和未知工具名同一条路径：JSON-RPC 错误 `-32602`（Invalid params），不进入写工具（[`tools/mcp_protocol.c`](../tools/mcp_protocol.c) 里 `allow_write` 为假时不识别这两个名字）。
+关闭时，`tools/list` 不包含两个写工具（仅含始终可见的六个只读工具，以及 `--allow-meta` / `--allow-graph` 各自启用的只读工具，见上节）。调用 `yanos_note_create` 或 `yanos_note_replace` 走和未知工具名同一条路径：JSON-RPC 错误 `-32602`（Invalid params），不进入写工具（[`tools/mcp_protocol.c`](../tools/mcp_protocol.c) 里 `allow_write` 为假时不识别这两个名字）。
 
-打开时，这两个工具接在只读工具之后（只读工具为六个，或带 `--allow-meta` 时为八个），顺序是 `yanos_note_create`、`yanos_note_replace`。
+打开时，这两个工具按固定顺序跟在六个基础只读工具（及可选的 `--allow-meta` 两工具）之后、可选的 `--allow-graph` 两工具之前，顺序是 `yanos_note_create`、`yanos_note_replace`。
 
 `initialize` 的 `serverInfo` 和现代结果 `_meta` 里的 `io.modelcontextprotocol/serverInfo` 都是 `{"name":"YanOS","version":"0035"}`。版本与开关无关（[`tools/mcp_protocol.c`](../tools/mcp_protocol.c) 的 `SERVER_INFO`）。
 
@@ -46,14 +46,14 @@ build/semantic/yan_mcp --allow-write \
 
 ## `<image>.lock`
 
-锁文件路径是 `realpath(镜像) + ".lock"`。`yan_image_lock` 用 `open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644)` 打开它，再 `flock`，标志带 `LOCK_NB`（[`host/note_write.c`](../host/note_write.c)）。文件可以是空的；这个函数不往里面写字节。
+锁文件路径是 `realpath(镜像) + ".lock"`。`yan_image_lock_errno`（及封装它的 `yan_image_lock`）用 `open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644)` 打开它（拒绝符号链接锁文件），再 `flock`，标志带 `LOCK_NB`（[`host/note_write.c`](../host/note_write.c)）。文件可以是空的；这个函数不往里面写字节。
 
 谁会创建并持有它：
 
 - `yan_run --disk-image` 在 Linux 上于打开镜像之前拿 `LOCK_EX`，一直持有到进程退出。拿不到时向 stderr 打印 `yan_run: disk image '<路径>' is locked by another writer`，退出码 5（[`tools/yan_run.c`](../tools/yan_run.c)，`EXIT_HOST_ERROR`）。这段只包在 `__linux__` 里。
 - 写工具提交拿 `LOCK_EX`，`dry_run: true` 的预览拿 `LOCK_SH`。调用返回前关闭描述符，锁随之放开（[`tools/mcp_note.c`](../tools/mcp_note.c) 的 `open_note` / `close_note`）。
 
-文件在第一次成功走到 `open` 时出现。镜像路径还不存在时，`realpath` 失败，函数返回 `YAN_FS_IO`，不会创建锁文件。参数不合法的写调用在加锁之前就返回，也不会为了这一次去创建它。预览不写镜像，但同样经过 `yan_image_lock`，所以目录里还没有锁文件时，第一次 `dry_run` 就会把它创建出来。
+文件在第一次成功走到 `open` 时出现。镜像路径还不存在（`ENOENT` / `ENOTDIR`）时，`realpath` 失败，函数返回 `YAN_FS_NOT_FOUND`（写工具映射为 `NOT_FOUND`）；其余解析错误（如 `ELOOP`）返回 `YAN_FS_IO`，两者都不会创建锁文件。参数不合法的写调用在加锁之前就返回，也不会为了这一次去创建它。预览不写镜像，但同样经过加锁路径，所以目录里还没有锁文件时，第一次 `dry_run` 就会把它创建出来。
 
 `yan_image_lock`、`yan_note_write`、`yan_run`、`yan_mcp` 都不删除这个文件。留在镜像旁边。持锁进程退出或被杀死后，内核随文件描述符关闭放开 `flock`，文件还在，下一次可以再拿锁。
 
@@ -62,7 +62,7 @@ build/semantic/yan_mcp --allow-write \
 处理：
 
 - 写工具返回 `{"code":"BUSY"}`：有进程正持有排他锁（正在跑的 `yan_run --disk-image`，或一次还没返回的提交）。预览与提交都是 `LOCK_NB`，不会等。等对方退出后再调。服务里若已有一个工具调用未结束，父进程也会直接返回 `BUSY`，这时还没有去拿文件锁（[`tools/yan_mcp.c`](../tools/yan_mcp.c) 的 `handle`）。
-- 所有只读工具都不拿这把锁：始终可见的六个，以及由 `--allow-meta` 启用的 `yanos_note_meta`、`yanos_note_list` 同样只以只读方式打开镜像。
+- 所有只读工具都不拿这把锁：始终可见的六个，以及由 `--allow-meta` 启用的 `yanos_note_meta`、`yanos_note_list` 和由 `--allow-graph` 启用的 `yanos_graph_list`、`yanos_graph_query`，同样只以只读方式打开镜像。
 - 不要删 `<image>.lock` 来“解锁”。已经持有的 `flock` 挂在打开的描述符上；删掉路径再新建的是另一个文件。
 
 共享锁可以并存。排他锁在已有共享锁或另一把排他锁时返回 `YAN_FS_BUSY`，写工具把它映射成 `BUSY`。
