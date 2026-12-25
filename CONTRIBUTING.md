@@ -4,7 +4,7 @@
 
 ## 开发流程
 
-任务按 INTENTION → SPEC → IMPLE PLAN → IMPLE → VERIFY 推进。小任务可以简写在同一份记录中。文档与规格的修改分工见 `AGENTS.md` 的「文档与规格的修改权」：`README.md`、`docs/STATUS.md` 与 `docs/specs/*` 只由总审核角色落笔，其他人提交变更请求。
+任务按 INTENTION → SPEC → IMPLE PLAN → IMPLE → VERIFY 推进。小任务可以简写在同一份记录中。文档与规格的修改分工见 [AGENTS.md](AGENTS.md#文档与规格的修改权)：`README.md`、`docs/STATUS.md`、`docs/STATUS-history.md`、`docs/specs/*` 与 `docs/decisions/*` 只由总审核角色落笔，其他人提交变更请求。
 
 ### INTENTION
 
@@ -36,7 +36,7 @@ ISA 行为遵循 Spec → Test → Implementation：先写用例并确认预期�
 
 缺输入控制夹具按受测runner声明的文件清单复制，不遍历或复制整个工作区。测试必须用自造输入验证缺文件硬失败及不扫描无关目录，避免将其它任务的动态文件纳入测试。分类器、指定owner/断言和外依赖77控制仍保持原判据。
 
-可选Host语义工具使用`YAN_BUILD_SEMANTIC=ON`及CURL/yyjson的CMake package，常规核心/Guest配置不要求这些依赖。验证必须区分provider关闭的默认回归、fake provider/CLI故障检查与实际生产工具的真实模型效果；记录各自二进制和模型身份、计数、耗时与未覆盖范围。固定小语料Top5结果不作通用质量保证，provider修改后须重建真实工具复验。真实效果脚本`tests/semantic_model_check.py`由操作员显式运行，不注册默认CTest或普通CI；外部依赖缺失77只表示待验，不能以fake通过替代。旧0028十四组记录保持历史范围。
+可选Host语义工具使用`YAN_BUILD_SEMANTIC=ON`及CURL/yyjson的CMake package，常规核心/Guest配置不要求这些依赖。验证必须区分provider关闭的默认回归、fake provider/CLI故障检查与实际生产工具的真实模型效果；记录各自二进制和模型身份、计数、耗时与未覆盖范围。固定小语料Top5结果不作通用质量保证，provider修改后须重建真实工具复验。真实效果脚本`tests/semantic_model_check.py`由操作员显式运行，不注册默认CTest或普通CI；外部依赖缺失77只表示待验，不能以fake通过替代。
 
 ## 实现约定
 
@@ -63,7 +63,7 @@ ISA 行为遵循 Spec → Test → Implementation：先写用例并确认预期�
 
 清单分两组：**1、2、3、5、6 是提交者自检**，防的是「虚报」——把没验证的说成验证了；**7 是报告时声明**，防的是「漏报」——把已覆盖的说成未覆盖。（第 4 条「文档自洽核对」由总审核角色执行，不在提交者自检范围内。）其中负控必须读 `:FAIL:` 那一行原文，不能只看「测试红了」。假红有三类来源：环境缺件（只构建了部分 target）、构建失败（跑了旧二进制）、前置失败连锁。**共同点是 `FAIL` 出现了但说的不是要验证的事。**
 
-1. 默认套件全绿：`cmake --build build --parallel && ctest --test-dir build --output-on-failure`。若配置已开启变异，用 `ctest --test-dir build -E '_mutation$' --output-on-failure` 运行默认套件，保留默认的 `note_blocks_mutation_gate`、`mcp_mutation_gate`、`semantic_mutation_gate`、`note_relations_mutation_gate`、`note_metadata_mutation_gate`、`search_terms_mutation_gate`、`search_mutation_gate`、`editor_mutation_gate`、`yanfs_mutation_classifier` 和 `terminal_mutation_gate` 判据负控。这里的 `build` 指**你自己的构建目录**：本机上 `build/` 是各构建目录的容器（`build/agent-*` 等，没有统一的根配置），所以要先 `cmake -S . -B build/<你的目录>` 配置它，否则 `cmake --build build` 会直接报 `Error: could not load cache`（exit 1）。
+1. 默认套件全绿：`cmake --build build --parallel && ctest --test-dir build --output-on-failure`。若配置已开启变异，用 `ctest --test-dir build -E '_mutation$' --output-on-failure` 运行默认套件，保留默认的 `note_blocks_mutation_gate`、`mcp_mutation_gate`、`semantic_mutation_gate`、`note_relations_mutation_gate`、`note_metadata_mutation_gate`、`search_terms_mutation_gate`、`search_mutation_gate`、`editor_mutation_gate`、`yanfs_mutation_classifier` 和 `terminal_mutation_gate` 判据负控。这里的 `build` 指当前任务的构建目录：并行开发可在 `build/<目录>` 下各自配置独立缓存；未先 `cmake -S . -B <目录>` 配置就直接 `cmake --build` 会报 `Error: could not load cache`（exit 1）。
 2. **测试总数与通过率必须同时报**：跑完默认套件后同时给出通过率和注册总数：
    ```bash
    ctest --test-dir build --no-tests=error -j4 > /tmp/t.log 2>&1
@@ -106,7 +106,7 @@ ISA 行为遵循 Spec → Test → Implementation：先写用例并确认预期�
 - [ ] **2 历史结论未被误改**：历史阶段规格的结论仍在、被取代的段落仍保留原文并带取代标注。（依据：`AGENTS.md`「文档与规格的修改权」中的历史阶段规格保留规则；0005–0008 的标记与 0012 的取代标注。）
 - [ ] **3 STATUS 按三处更新**：替换「当前阶段」；在「已交付能力」加一行；覆盖边界有变化时改对应条目。开始新阶段并替换「当前阶段」时，旧段落原样追加到 `docs/STATUS-history.md` 末尾。阶段验证明细（注册数、通过数、耗时、审核轮次、证据路径）只写在该阶段规格的「VERIFY 执行记录」，并在 PR 描述里摘要；不写入 STATUS、README 或 CONTRIBUTING。锁定规格的改动仍须能指向项目所有者的批准；「规格锁定后被修正」的历史说明留在 `docs/STATUS-history.md`。（依据：0034 R9；`AGENTS.md`「文档与规格的修改权」。）
 - [ ] **4 阶段合入 main 后归档 MONITOR_REPORT**：按 0034 R7 将仓库根 `MONITOR_REPORT.md` 原样复制到仓库外 `E:\YanOS-archive\monitor\`（文件名带日期时间，不覆盖已有归档），SHA-256 与归档前一致后再把原文件重置为通道说明头。不删除该文件，不为归档新增 Git 跟踪文件。未核实的结论不得进入 `README.md`、`docs/STATUS.md` 或规格；`mut-*` / `*-mutation*` 或仓库外副本的失败日志是变异判据，不是回归结论。（依据：0034 R7、R9；`AGENTS.md`「外部监控通道」。）
-- [ ] **5 计数现测**：默认套件数与变异开关下的套件数、以及耗时，都要**当场跑一遍再写**，不得沿用旧数字。（依据：2026-09-20 的事故——`CONTRIBUTING` 里的 25 / 27 在 M2a 注册两个套件后就过期了。）
+- [ ] **5 计数现测**：写入规格 `VERIFY 执行记录` 与 PR 描述的默认套件数、变异开关下的套件数及耗时，都要**当场跑一遍再写**，不得沿用旧数字。（依据：2026-09-20 的事故——`CONTRIBUTING` 里的 25 / 27 在 M2a 注册两个套件后就过期了。）
 - [ ] **6 门禁判据纪律**：变异检查只认断言失败；timeout / 信号 / sanitizer / 构建失败归 harness error；**"存活 0"只有在门禁本身被复验过之后才可引用**。负控红了要读 `:FAIL:` 那一行原文，确认失败原因对应的是被变异的那个断言，而不是别的。假红有三类来源：环境缺件（只构建了部分 target）、构建失败（跑的是上一次的旧二进制）、前置失败连锁；共同点是 `FAIL` 出现了，但说的不是要验证的事。（依据：本轮两次门禁缺陷 + 门禁复验记录；2026-11-01 编译失败后跑旧二进制导致误判「测试是坏的」。）
 - [ ] **7 `SKIP 77` 的语义**：`SKIP_RETURN_CODE 77` 不得由"被测实现 / 测试程序 / 基线缺失"可达，只能表示缺仓库外依赖（工具链、Unity、参考模型）。移动被测文件后必须硬失败。（依据：实测把 `os/block.c` 移走后两个脚本退 77、CTest 报"100% passed"；该洞自 M1 起存在。）
 - [ ] **8 提交切分**：`git status` 每一项恰好归属一条提交、文档与其所述改动**同批**（不留"代码在第 5 条、文档在第 10 条"的中间态）、每条提交都不让树变红。（依据：`CONTRIBUTING.md`「提交粒度」与 `AGENTS.md`「在短期任务分支开发…配套实现与测试一起验证」。）
@@ -118,7 +118,7 @@ ISA 行为遵循 Spec → Test → Implementation：先写用例并确认预期�
 
 例如，实现 ADDI 的提交应包含指令行为及负立即数、回绕等边界测试。头文件、实现和测试可以属于同一提交。
 
-标题采用 `类型(范围): 中文说明`，范围可省略：
+规格驱动实现按 R 组提交并带 `00NN Rx:` 前缀（见 [AGENTS.md](AGENTS.md#spec-driven-impl)）；通用或轻量修改标题可采用 `类型(范围): 中文说明`，范围可省略：
 
 ```text
 docs(spec): 定义 CPU 初始状态与不变量
@@ -133,6 +133,6 @@ feat(cpu): 实现 ADDI 并覆盖负立即数和回绕
 
 ## 测试与版本
 
-文档修改检查链接、内容一致性和差异。第一个可运行 C 模块落地时建立可复现的构建与测试，并接入 GitHub Actions。测试重点覆盖外部行为、边界条件和关键不变量。
+文档修改检查链接、内容一致性和差异。构建与测试通过 CMake / CTest 复现，并由 GitHub Actions（[`.github/workflows/build.yml`](.github/workflows/build.yml)）持续运行。测试重点覆盖外部行为、边界条件和关键不变量。
 
 达到明确的阶段验收目标后再创建版本标签。构建命令与验证方式随对应能力一同记录。
