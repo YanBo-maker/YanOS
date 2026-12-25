@@ -268,6 +268,9 @@ const char *yan_mcp_graph_result_name(YanKgResult result)
     case YAN_KG_STALE: return "STALE";
     case YAN_KG_CORRUPT: return "CORRUPT";
     case YAN_KG_IO: return "IO";
+    /* YAN_KG_PROTOCOL marks an internal YanSemanticSource callback contract
+     * violation; the disk-image-backed MCP service collapses it to "IO"
+     * (whereas CLI yan_kg_result_name still keeps "PROTOCOL"). */
     case YAN_KG_PROTOCOL: return "IO";
     }
     return "IO";

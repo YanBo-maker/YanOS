@@ -214,6 +214,39 @@ def listing(wire):
     return raw, json.loads(raw, object_pairs_hook=lambda pairs: dict(pairs))
 
 
+def check_cli_mcp_parity(cli_path, disk, base_options, env):
+    """Compare yan_graph CLI stdout bytes/JSON directly against MCP on one image."""
+    wire = Wire(base_options('--allow-graph'), env)
+    try:
+        for ident, cli_args, tool_name, arguments in (
+                (80, ['list'], 'yanos_graph_list', {}),
+                (81, ['query', '等边矩形'], 'yanos_graph_query', {'query': '等边矩形'})):
+            cli = subprocess.run([cli_path, '--disk-image', str(disk), *cli_args],
+                                 capture_output=True, timeout=TIMEOUT)
+            assert cli.returncode == 0, ('cli_parity_rc', cli_args, cli.returncode)
+            assert cli.stdout.endswith(b'\n') and b'\n' not in cli.stdout[:-1], \
+                ('cli_single_trailing_nl', cli_args)
+            cli_bytes = cli.stdout[:-1]
+            cli_obj = json.loads(cli_bytes.decode('utf-8'))
+            wire.send('tools/call', ident=ident,
+                      params={'name': tool_name, 'arguments': arguments})
+            reply = wire.get()
+            assert reply['id'] == ident, 'parity_reply_id'
+            result = reply['result']
+            assert result['isError'] is False, ('mcp_envelope_is_error', tool_name)
+            assert len(result['content']) == 1 and result['content'][0]['type'] == 'text', \
+                ('mcp_envelope_content', tool_name)
+            assert result['content'][0]['text'].encode('utf-8') == cli_bytes, \
+                ('cli_mcp_raw_bytes_equal', tool_name)
+            assert result['structuredContent'] == cli_obj, \
+                ('cli_mcp_structured_equal', tool_name)
+            assert set(result) >= {'isError', 'content', 'structuredContent'} and \
+                not ({'isError', 'content', 'structuredContent'} & set(cli_obj)), \
+                ('mcp_envelope_distinct_from_payload', tool_name)
+    finally:
+        wire.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--server', required=True)
@@ -458,6 +491,8 @@ def main():
         cases += 1
     finally:
         wire.close()
+    check_cli_mcp_parity(args.cli, disk, base_options, env)
+    cases += 1
 
     # 4. Errors keep their 0044 tokens, and no error becomes an empty success.
     wire = Wire(base_options('--allow-graph'), env)
