@@ -1,7 +1,7 @@
 # 0035：Agent 可写的知识工具
 
 - **意图**：让 Agent 能把笔记写回 YanOS，并用这个能力支撑闫博的学习：笔记里写下可检查的「学会标准」；已懂、不懂、还没碰过的内容分开记；Agent 照标准出题、核对理解、定位原文，再把结果写回库里，下次会话接着用。是否学会由闫博判断。依据：[0001 路线](../decisions/0001-roadmap-A-D-B.md)、[0002 并发路线](../decisions/0002-B-write-concurrency.md)（闫博 2026-10-20 裁定）。
-- **状态**：Approved（2026-10-20，闫博）
+- **状态**：Implemented
 - **supersedes**：无。本规格扩展 [0033](0033-block-mcp-navigation.md) 的工具集合，不改变 0033 已有的六个工具。
 - **成功标准**（从闫博的角度看）：
   1. 闫博不开 Guest 终端时，对 Agent 说「把这条学会标准记下来」或「把刚才的结论写回去」，Agent 先给出预览（将写入的内容和差异），确认后再提交；提交后下次会话里搜得到、读得到原文。
@@ -322,3 +322,7 @@ GitHub 当前记录确认：PR #85 于 2026-10-22 以 `3377a50b743a57876ad249cf9
 [Issue #57](https://github.com/YanBo-maker/YanOS/issues/57)允许评估Windows移植或明确Linux覆盖。本轮采用已批准的Linux/WSL支持范围，README与STATUS显式说明：Windows不构建MCP服务、不运行四项MCP服务／SDK验收，只运行纯Python的 `mcp_write_docs` 检查器自测。`CMakeLists.txt` 的非Linux SEMANTIC配置拒绝及workflow的Linux检查分支保持，不将此文档补充表述为Windows原生MCP已实现或已覆盖。
 
 本轮仅做文档、链接、历史与实际源码的一致性核对，未新跑产品回归或实际变异，也未改变本规格状态、接口或验收标准。主目录同步与旧现场备份属于本机交接，记录在仓库外材料；文档审核和后续发布事实随本轮PR与交付材料维护。
+
+### 规格状态归口（2026-12-25）
+
+项目所有者于 2026-12-25 裁定：0035 全部需求与验收均已合入 `main`，规格状态由 `Approved` 更新为 `Implemented`；上文各历史小节中“整体仍为 Approved”保留为当时发布快照。
