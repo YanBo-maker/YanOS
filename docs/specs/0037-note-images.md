@@ -146,4 +146,15 @@
   - 实际变异检查：`note_images_mutation`（12/12 变异体由指定 owner 及断言检出，0 存活）、`terminal_mutation`（0 存活）、`note_blocks_mutation`（0 存活）均 100% 通过。
   - Linux/WSL Debug + ASan/UBSan（定向图片套件）：`note_images_format`、`note_images`、`note_images_mutation_gate`、`guest_note_images` **4/4 通过（3.41 s）**。
   - Windows 原生 MSVC 19.44（Debug，`/W4 /WX /utf-8`）：全目标零警告编译，默认套件 **94/94 通过（0 跳过，245.33 s）**。
-- **独立审查轮次**：外部 `dsh` 当前不可用（项目所有者已确认）；按所有者指令由内置独立只读审查子 Agent（会话 `5e14666b`）完成 2 轮审查：R1 检出 `B1`（`os/note_images.c` 栈数组未初始化尾字节拷贝）与 `B2`（测试文件 MSVC `C4996`/`C4295`），修复后同一会话 R2 复核 **PASS（0 阻塞项）**。证据目录：`build/20261225-0037-r1-r2/`。远端精确 head 三平台 CI 待发布后核验。
+- **独立审查轮次**：外部 `dsh` 当前不可用（项目所有者已确认）；按所有者指令由内置独立只读审查子 Agent（会话 `5e14666b`）完成 2 轮审查：R1 检出 `B1`（`os/note_images.c` 栈数组未初始化尾字节拷贝）与 `B2`（测试文件 MSVC `C4996`/`C4295`），修复后同一会话 R2 复核 **PASS（0 阻塞项）**。证据目录：`build/20261225-0037-r1-r2/`。
+- **远端精确 head CI 与合入记录**：[PR #204](https://github.com/YanBo-maker/YanOS/pull/204)（精确 head `b6c05a24d3ef4cee6c7c5390b9a637a3754a13ea`，CI Run [`51861194824`](https://github.com/YanBo-maker/YanOS/actions/runs/51861194824)）三平台全绿：`ubuntu-22.04` Release `188/188`（artifact `17879040536`）、Debug+ASan `188/188`（artifact `17879048349`，均含 `yanfs_mutation` 100% 通过与 36 条 4095 性能原始记录 oracle 复核）、`windows-2022` Debug `94/94`（artifact `17877842121`），0 跳过；已合入 `main`（`2201f034eeffa35cc0ee06760e75194ae94e69cc`）。
+
+### R3 本地实现、回归与独立审查（2026-12-26）
+
+- **源码提交与预算**：代码与测试单条提交 `1d5fd43`（`0037 R3`，变基自 `2201f03`；与审定冻结树 `4e41739c5de8f1cc8ad25e9d28b5f4696602387f` 逐字节同树）。非测试生产代码毛新增 `389` 行（净增 `342` 行，`<= 400` 行）：`host/note_write.*` 下沉单次 `realpath` 后的 `yan_image_lock_resolved` 与不带 `16384` B 编辑器上限的 `yan_image_write_raw_locked`（原 `yan_note_write*` 16 KiB 契约保持不变），`host/image_assets.*` 实现只读核验读取、分页列举、受控 `dry_run` 预览、同哈希缺失旁置安全补回与两步原子导入及 `(st_dev, st_ino)` 归属回滚。
+- **本机实测计数与耗时（冻结树 `1d5fd43fb930e1bd3797ced87500924ccf22e350`）**：
+  - Linux/WSL Release 全配置（开启 `YAN_BUILD_TOOLS`、`YAN_BUILD_SEMANTIC`、`YAN_ENABLE_MUTATION_TESTS`、`YAN_MCP_SDK_PYTHON`，总注册 `209` 项 = 默认 `191` 项 + 实际变异 `18` 组）：`ctest -E '_mutation$' -j4` **191/191 通过（0 跳过，347.30 s）**，完整日志 `build/20261225-0037-r3/wsl-release-default-ctest.log`。
+  - Linux/WSL Debug + ASan/UBSan（定向图片旁置、写锁、离线迁移与 Guest 图片套件）：`ctest -R '^(image_assets|note_write|yan_run_lock|yanfs_migrate_|mcp_note|guest_note_images)' -j4` **26/26 通过（0 跳过，15.67 s）**。
+  - Windows 原生 MSVC 19.44（Debug，`/W4 /WX /utf-8`）：默认套件 **94/94 通过（0 跳过，110.79 s）**，完整日志 `build/20261225-0037-r3/win-msvc-default-ctest.log`。
+  - 负控核验：6 项定向负控（`NC-1`..`NC-4`、`NC-B1`、`NC-ZERO`）均经重编实测失败在目标 `:FAIL:` / `AssertionError` 原文行上。
+- **独立审查轮次**：外部 `dsh` 当前不可用（项目所有者已确认）；按所有者指令由内置独立只读审查子 Agent（会话 `e4aab4e5`）完成 2 轮审查：R1 检出 `B1`（非目录常规文件/FIFO 作为 `import_dir` 时 `ENOTDIR` 误判为 `NOT_FOUND`）与 `B2`（`mkdir` 后 `open`/`fstat` 失败未获 `(st_dev, st_ino)` 时回滚误调 `rmdir`），修复后同一会话 R2 复核 **PASS（0 阻塞项）**；R1 另指出 `0035` 历史遗留项 `N2`（`host/note_write.c` 既有 `copy_image` 未循环处理 `EINTR`/短读写），按 `AGENTS.md` 范围外原则不夹带在本 PR 中，随本 PR 开立 `follow-up` Issue 追踪。证据目录：`build/20261225-0037-r3/`。远端精确 head 三平台 CI 待发布后核验。
