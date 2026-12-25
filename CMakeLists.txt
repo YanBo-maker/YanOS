@@ -169,6 +169,11 @@ target_link_libraries(yan_blocks PUBLIC yan_blocks_format yan_fs)
 target_compile_options(yan_blocks PRIVATE ${YAN_WARNINGS})
 target_link_libraries(yan_shell PUBLIC yan_blocks)
 
+add_library(yan_images_format STATIC os/note_images_format.c)
+target_include_directories(yan_images_format PUBLIC os)
+target_link_libraries(yan_images_format PUBLIC yan_blocks_format)
+target_compile_options(yan_images_format PRIVATE ${YAN_WARNINGS})
+
 # 0029 pure Host preprocessing has no model, HTTP or Guest dependency.
 add_library(yan_semantic_text STATIC host/semantic_sha256.c host/semantic_text.c)
 target_include_directories(yan_semantic_text PUBLIC host)
@@ -1111,6 +1116,12 @@ if(BUILD_TESTING)
     add_test(NAME note_blocks_format COMMAND test_note_blocks_format)
     set_tests_properties(note_blocks_format PROPERTIES TIMEOUT 30
                          LABELS "0040-R3-AC1;0040-R3-AC2")
+    add_executable(test_note_images_format tests/test_note_images_format.c)
+    target_link_libraries(test_note_images_format PRIVATE yan_images_format unity::framework)
+    target_compile_options(test_note_images_format PRIVATE ${YAN_WARNINGS})
+    add_test(NAME note_images_format COMMAND test_note_images_format)
+    set_tests_properties(note_images_format PROPERTIES TIMEOUT 30
+                         LABELS "0037-R1-AC1;0037-R1-AC2")
     add_executable(test_note_blocks tests/test_note_blocks.c)
     target_link_libraries(test_note_blocks PRIVATE yan_blocks unity::framework)
     target_compile_options(test_note_blocks PRIVATE ${YAN_WARNINGS})
