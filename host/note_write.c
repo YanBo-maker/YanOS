@@ -43,64 +43,44 @@ static YanFsIoResult copy_write(void *context, uint32_t lba, const uint8_t in[40
                ? YAN_FS_IO_OK : YAN_FS_IO_ERROR;
 }
 
-YanFsResult yan_image_lock_errno(const char *image, int operation, int *fd,
-                                 int *lock_errno)
+YanFsResult yan_image_lock_resolved(const char *resolved_image, int operation, int *fd, int *lock_errno)
 {
     if (lock_errno != NULL) *lock_errno = 0;
-    if (image == NULL || fd == NULL ||
-        (operation != LOCK_EX && operation != LOCK_SH)) {
-        return YAN_FS_INVALID;
-    }
-    /* Issue #53: realpath failing is "the image is not there", not a generic
-     * I/O fault. The caller can then say which, using the errno we hand back. */
-    char *resolved = realpath(image, NULL);
-    if (resolved == NULL) {
-        int error = errno;
-        if (lock_errno != NULL) *lock_errno = error;
-        /* ELOOP means a symlink loop or, with the kernel's limit, too many
-         * links; that is still "cannot resolve" rather than "not found". */
-        return error == ENOENT || error == ENOTDIR ? YAN_FS_NOT_FOUND
-                                                   : YAN_FS_IO;
-    }
-    size_t length = strlen(resolved);
-    char *path = malloc(length + sizeof ".lock");
-    if (path == NULL) {
-        /* malloc sets errno to ENOMEM on glibc, but the standard does not
-         * require it; record ENOMEM explicitly so the diagnostic is never
-         * "Success". */
-        if (lock_errno != NULL) *lock_errno = ENOMEM;
-        free(resolved);
-        return YAN_FS_IO;
-    }
-    memcpy(path, resolved, length);
+    if (resolved_image == NULL || resolved_image[0] == '\0' || fd == NULL ||
+        (operation != LOCK_EX && operation != LOCK_SH)) return YAN_FS_INVALID;
+    size_t length = strlen(resolved_image);
+    char *path = length > SIZE_MAX - sizeof ".lock" ? NULL : malloc(length + sizeof ".lock");
+    if (path == NULL) { if (lock_errno != NULL) *lock_errno = ENOMEM; return YAN_FS_IO; }
+    memcpy(path, resolved_image, length);
     memcpy(path + length, ".lock", sizeof ".lock");
-    free(resolved);
-    /* O_NOFOLLOW: <image>.lock must not be a symbolic link. host/image_migrate.c
-     * already opens its output that way; the two paths now agree. This is
-     * hardening, not a proven exploitable path: a symlinked lock file only
-     * redirects where the lock is taken. */
     int lock_fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
-    /* free() is allowed to clobber errno, so capture it BEFORE releasing the
-     * path buffer. This ordering bug is why the diagnostic used to lose the
-     * reason even when the code was returning the right errno. */
     int open_error = lock_fd < 0 ? errno : 0;
     free(path);
-    if (lock_fd < 0) {
-        if (lock_errno != NULL) *lock_errno = open_error;
-        return YAN_FS_IO;
-    }
+    if (lock_fd < 0) { if (lock_errno != NULL) *lock_errno = open_error; return YAN_FS_IO; }
     if (flock(lock_fd, operation | LOCK_NB) != 0) {
         int error = errno;
         (void)close(lock_fd);
-        if (error == EWOULDBLOCK) {
-            /* Contention: no errno, BUSY is the whole story. */
-            return YAN_FS_BUSY;
-        }
+        if (error == EWOULDBLOCK) return YAN_FS_BUSY;
         if (lock_errno != NULL) *lock_errno = error;
         return YAN_FS_IO;
     }
     *fd = lock_fd;
     return YAN_FS_OK;
+}
+
+YanFsResult yan_image_lock_errno(const char *image, int operation, int *fd, int *lock_errno)
+{
+    if (lock_errno != NULL) *lock_errno = 0;
+    if (image == NULL || fd == NULL || (operation != LOCK_EX && operation != LOCK_SH)) return YAN_FS_INVALID;
+    char *resolved = realpath(image, NULL);
+    if (resolved == NULL) {
+        int error = errno;
+        if (lock_errno != NULL) *lock_errno = error;
+        return error == ENOENT || error == ENOTDIR ? YAN_FS_NOT_FOUND : YAN_FS_IO;
+    }
+    YanFsResult result = yan_image_lock_resolved(resolved, operation, fd, lock_errno);
+    free(resolved);
+    return result;
 }
 
 YanFsResult yan_image_lock(const char *image, int operation, int *fd)
@@ -173,12 +153,16 @@ static YanFsResult write_image(const char *target, bool replace,
     int temporary = -1;
     char *temporary_path = NULL;
     struct stat info;
-    source = open(target, O_RDONLY | O_CLOEXEC);
+    source = open(target, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (source < 0) {
         result = YAN_FS_IO;
         goto out;
     }
-    if (fstat(source, &info) != 0 || info.st_size <= 0 ||
+    if (fstat(source, &info) != 0 || !S_ISREG(info.st_mode)) {
+        result = YAN_FS_IO;
+        goto out;
+    }
+    if (info.st_size <= 0 ||
         info.st_size % YAN_FS_BLOCK_SIZE != 0 ||
         (uint64_t)info.st_size / YAN_FS_BLOCK_SIZE > UINT32_MAX) {
         result = YAN_FS_CORRUPT;
@@ -269,13 +253,31 @@ YanFsResult yan_note_write(const char *image, bool replace, const char *name,
     char *target = image == NULL ? NULL : realpath(image, NULL);
     if (target == NULL) return YAN_FS_IO;
     int lock_fd = -1;
-    result = yan_image_lock(target, LOCK_EX, &lock_fd);
+    result = yan_image_lock_resolved(target, LOCK_EX, &lock_fd, NULL);
     if (result == YAN_FS_OK) {
         result = write_image(target, replace, name, text, length, committed);
         (void)close(lock_fd);
     }
     free(target);
     return result;
+}
+
+YanFsResult yan_image_write_raw_locked(const char *resolved_image, bool replace,
+                                       const char *name, const uint8_t *text,
+                                       uint32_t length, bool *committed)
+{
+    if (committed == NULL) return YAN_FS_INVALID;
+    *committed = false;
+    if (resolved_image == NULL || resolved_image[0] == '\0' || name == NULL ||
+        (text == NULL && length != 0u)) {
+        return YAN_FS_INVALID;
+    }
+    size_t name_length = strlen(name);
+    if (name_length > YAN_FS_NAME_MAX ||
+        !yan_note_name_valid((const uint8_t *)name, (uint32_t)name_length)) {
+        return YAN_FS_INVALID;
+    }
+    return write_image(resolved_image, replace, name, text, length, committed);
 }
 
 YanFsResult yan_note_write_locked(const char *image, bool replace,

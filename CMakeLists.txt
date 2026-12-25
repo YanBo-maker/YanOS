@@ -230,6 +230,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_library(yan_image_migrate STATIC host/image_migrate.c)
     target_link_libraries(yan_image_migrate PUBLIC yan_note_write yan_semantic_posix)
     target_compile_options(yan_image_migrate PRIVATE ${YAN_WARNINGS})
+    add_library(yan_image_assets STATIC host/image_assets.c)
+    target_link_libraries(yan_image_assets PUBLIC yan_note_write yan_semantic_posix
+                          yan_images_format yan_semantic_text)
+    target_compile_options(yan_image_assets PRIVATE ${YAN_WARNINGS})
 endif()
 
 if(YAN_BUILD_TOOLS)
@@ -614,6 +618,40 @@ if(BUILD_TESTING)
         add_test(NAME note_write_faults COMMAND test_note_write_faults)
         set_tests_properties(note_write_faults PROPERTIES TIMEOUT 120 LABELS
             "0035-R6-AC1;0035-R6-AC3")
+
+        add_executable(test_image_assets tests/test_image_assets.c)
+        target_link_libraries(test_image_assets PRIVATE yan_image_assets
+                              unity::framework)
+        target_compile_options(test_image_assets PRIVATE ${YAN_WARNINGS})
+        target_link_options(test_image_assets PRIVATE -Wl,--wrap=read)
+        add_test(NAME image_assets COMMAND test_image_assets)
+        set_tests_properties(image_assets PROPERTIES TIMEOUT 180 LABELS
+            "0037-R3-AC2")
+
+        add_executable(test_image_assets_faults tests/test_image_assets_faults.c)
+        target_link_libraries(test_image_assets_faults PRIVATE yan_image_assets
+                              unity::framework)
+        target_compile_options(test_image_assets_faults PRIVATE ${YAN_WARNINGS})
+        target_link_options(test_image_assets_faults PRIVATE -Wl,--wrap=write
+                            -Wl,--wrap=pwrite -Wl,--wrap=fsync -Wl,--wrap=rename
+                            -Wl,--wrap=renameat)
+        add_test(NAME image_assets_faults COMMAND test_image_assets_faults)
+        set_tests_properties(image_assets_faults PROPERTIES TIMEOUT 120 LABELS
+            "0037-R3-AC1")
+
+        if(Python3_Interpreter_FOUND AND TARGET yan_run AND TARGET yan_mkfs
+           AND TARGET yan_migrate AND TARGET yanfs_terminal)
+            add_executable(image_assets_probe tests/image_assets_probe.c)
+            target_link_libraries(image_assets_probe PRIVATE yan_image_assets)
+            target_compile_options(image_assets_probe PRIVATE ${YAN_WARNINGS})
+            add_test(NAME image_assets_integration COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/image_assets_integration_checks.py"
+                $<TARGET_FILE:image_assets_probe> $<TARGET_FILE:yan_run>
+                $<TARGET_FILE:yan_mkfs> $<TARGET_FILE:yan_migrate>
+                "${YAN_TERMINAL_ELF}")
+            set_tests_properties(image_assets_integration PROPERTIES TIMEOUT 120
+                SKIP_RETURN_CODE 77 LABELS "0037-R3-AC3")
+        endif()
 
         if(Python3_Interpreter_FOUND AND TARGET yan_migrate)
             add_executable(yanfs_migrate_fault tests/yanfs_migrate_fault.c)

@@ -44,6 +44,16 @@ YanFsResult yan_note_write(const char *image, bool replace, const char *name,
                            const uint8_t *text, uint32_t length,
                            bool *committed);
 
+/* Same lock on a path already resolved with realpath(). */
+YanFsResult yan_image_lock_resolved(const char *resolved_image, int operation,
+                                    int *fd, int *lock_errno);
+
+/* Same write body as yan_note_write_locked without the 16384-byte editor cap.
+ * The caller must hold <resolved_image>.lock exclusively. */
+YanFsResult yan_image_write_raw_locked(const char *resolved_image, bool replace,
+                                       const char *name, const uint8_t *text,
+                                       uint32_t length, bool *committed);
+
 /* Same write body as yan_note_write without acquiring the lock. The caller
  * must already hold <realpath(image)>.lock exclusively. */
 YanFsResult yan_note_write_locked(const char *image, bool replace,
