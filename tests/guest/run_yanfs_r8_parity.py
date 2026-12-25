@@ -178,7 +178,7 @@ def required_ref_inputs(label):
     host = list(HISTORICAL_HOST_SOURCES)
     headers = list(HISTORICAL_HOST_HEADERS)
     # 0040 added these after both fixed refs; current production still requires them.
-    later_headers = {"os/block_peek.h", "os/note_metadata_format_internal.h"}
+    later_headers = {"os/block_peek.h", "os/note_metadata_format_internal.h", "os/note_images.h", "os/note_images_format.h"}
     headers += [item for item in runtime.GUEST_HEADERS
                 if item != "os/sort.h" and item not in later_headers]
     ordered = []

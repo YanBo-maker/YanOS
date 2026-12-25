@@ -2242,6 +2242,28 @@ static YanShellResult run_block(YanShell *shell, const uint8_t *line, uint32_t l
     return shell_puts(shell, "\r\n") ? YAN_SHELL_OK : YAN_SHELL_FATAL;
 }
 
+static bool image_output_row(void *opaque, const YanImageRow *r)
+{
+    YanShell *s = opaque;
+    return shell_puts(s, "IMAGE source=") && shell_puts(s, r->source) && shell_puts(s, " block=") &&
+        (r->has_source_id ? (shell_puts(s, "#") && shell_puts(s, r->source_id)) : shell_puts(s, "NONE")) &&
+        shell_puts(s, " line=") && shell_put_decimal(s, r->line) && shell_puts(s, " bytes=") && shell_put_decimal(s, r->start) &&
+        shell_puts(s, ":") && shell_put_decimal(s, r->end) && shell_puts(s, " target=") && shell_puts(s, r->target) &&
+        (r->registered ? (shell_puts(s, " state=OK size=") && shell_put_decimal(s, r->bytes) &&
+            shell_puts(s, " sha256=") && shell_puts(s, r->sha256) && shell_puts(s, "\r\n")) : shell_puts(s, " state=DANGLING\r\n"));
+}
+static YanShellResult run_images(YanShell *shell, const uint8_t *line, uint32_t start, uint32_t len)
+{
+    memcpy(shell->names[0], line + start, len); shell->names[0][len] = '\0';
+    YanImageSummary sum; YanImageResult r = yan_images_query(shell->images, shell->names[0], image_output_row, shell, &sum);
+    if (r == YAN_IMAGE_STOPPED) return YAN_SHELL_FATAL;
+    if (r != YAN_IMAGE_OK) return (!shell_puts(shell, "ERROR ") || !shell_puts(shell, yan_image_result_name(r)) || !shell_puts(shell, "\r\n") ||
+        r == YAN_IMAGE_NOT_MOUNTED || r == YAN_IMAGE_FAULTED || r == YAN_IMAGE_IO || r == YAN_IMAGE_PROTOCOL ||
+        r == YAN_IMAGE_CORRUPT || r == YAN_IMAGE_UNSUPPORTED) ? YAN_SHELL_FATAL : YAN_SHELL_OK;
+    return (shell_puts(shell, "OK images total=") && shell_put_decimal64(shell, sum.total) &&
+            shell_puts(shell, " shown=") && shell_put_decimal(shell, sum.shown) && shell_puts(shell, "\r\n")) ? YAN_SHELL_OK : YAN_SHELL_FATAL;
+}
+
 static YanShellResult run_line(YanShell *shell, const uint8_t *line,
                                uint32_t length)
 {
@@ -2275,6 +2297,7 @@ static YanShellResult run_line(YanShell *shell, const uint8_t *line,
             "block show NAME#ID: show a named block\r\n"
             "block refs NAME: list exact body references\r\n"
             "block backlinks NAME#ID: find exact body references\r\n")) return YAN_SHELL_FATAL;
+        if (shell->images != NULL && !shell_puts(shell, "images NAME: list a note's referenced images and registry state\r\n")) return YAN_SHELL_FATAL;
         return emit_ok(shell, "help") ? YAN_SHELL_OK : YAN_SHELL_FATAL;
     }
     if (token_is(line, command_start, command_length, "ls")) {
@@ -2383,6 +2406,12 @@ static YanShellResult run_line(YanShell *shell, const uint8_t *line,
     if (token_is(line, command_start, command_length, "block")) {
         if (shell->blocks == NULL) return emit_status(shell, "ERROR UNKNOWN_COMMAND\r\n");
         return run_block(shell, line, length, position);
+    }
+    if (token_is(line, command_start, command_length, "images")) {
+        uint32_t ns = 0u, nl = 0u;
+        if (shell->images == NULL) return emit_status(shell, "ERROR UNKNOWN_COMMAND\r\n");
+        return (!parse_one_name(line, length, position, &ns, &nl) || !yan_note_name_valid(line + ns, nl))
+            ? emit_status(shell, "ERROR USAGE\r\n") : run_images(shell, line, ns, nl);
     }
     if (token_is(line, command_start, command_length, "exit")) {
         if (!rest_is_spaces(line, length, position)) {
@@ -2583,6 +2612,7 @@ YanShellResult yan_shell_init(YanShell *shell, YanFs *fs, YanSearch *search,
     shell->metadata = NULL;
     shell->relations = NULL;
     shell->blocks = NULL;
+    shell->images = NULL;
     shell->output = output;
     shell->initialized = true;
     shell->busy = false;
@@ -2663,6 +2693,7 @@ YanShellResult yan_shell_bind_metadata(YanShell *shell, YanNoteContext *note)
     if (shell->blocks != NULL &&
         ranges_overlap((uintptr_t)shell->blocks, sizeof *shell->blocks,
                        note_base, sizeof *note)) return YAN_SHELL_INVALID;
+    if (shell->images != NULL && ranges_overlap((uintptr_t)shell->images, sizeof *shell->images, note_base, sizeof *note)) return YAN_SHELL_INVALID;
     /* The borrowed source must be the shell's own filesystem, and the service
      * must be initialized and idle. The source state is deliberately left to
      * each command's own service call, which maps it with the note error
@@ -2750,6 +2781,7 @@ YanShellResult yan_shell_bind_relations(YanShell *shell,
     if (shell->blocks != NULL &&
         ranges_overlap((uintptr_t)shell->blocks, sizeof *shell->blocks,
                        relations_base, sizeof *relations)) return YAN_SHELL_INVALID;
+    if (shell->images != NULL && ranges_overlap((uintptr_t)shell->images, sizeof *shell->images, relations_base, sizeof *relations)) return YAN_SHELL_INVALID;
     /* The relation field is read only after every span and alias check. The
      * borrowed source must be the shell's own filesystem and the service must
      * be initialized and idle. */
@@ -2766,31 +2798,34 @@ YanShellResult yan_shell_bind_relations(YanShell *shell,
     return YAN_SHELL_OK;
 }
 
-YanShellResult yan_shell_bind_blocks(YanShell *shell, YanBlockContext *blocks)
+static YanShellResult shell_bind_opt(YanShell *shell, void *obj, uint64_t len, uint32_t skip)
 {
-    if (!shell_span_valid((uintptr_t)shell, sizeof *shell)) return YAN_SHELL_INVALID;
-    if (!shell->initialized) return YAN_SHELL_INVALID;
+    if (!shell_span_valid((uintptr_t)shell, sizeof *shell) || !shell->initialized) return YAN_SHELL_INVALID;
     if (shell->busy) return YAN_SHELL_BUSY;
-    if (blocks == NULL) { shell->blocks = NULL; return YAN_SHELL_OK; }
-    if (!shell_span_valid((uintptr_t)blocks, sizeof *blocks)) return YAN_SHELL_INVALID;
+    if (obj == NULL) { if (skip == 10u) shell->blocks = NULL; else shell->images = NULL; return YAN_SHELL_OK; }
+    if (!shell_span_valid((uintptr_t)obj, len)) return YAN_SHELL_INVALID;
     const void *bases[] = {shell, shell->fs, shell->search, shell->terms,
         shell->search->backend.context, shell->search->backend.source_context,
         shell->terms->backend.context, shell->terms->backend.source_context,
-        shell->metadata, shell->relations};
+        shell->metadata, shell->relations, shell->blocks, shell->images};
     const uint64_t sizes[] = {sizeof *shell, sizeof *shell->fs, sizeof *shell->search,
         sizeof *shell->terms, shell->search->backend.context_size, shell->search->backend.source_size,
         shell->terms->backend.context_size, shell->terms->backend.source_size,
-        shell->metadata != NULL ? sizeof *shell->metadata : 0u,
-        shell->relations != NULL ? sizeof *shell->relations : 0u};
-    for (uint32_t i = 0; i < sizeof bases / sizeof bases[0]; ++i) {
+        shell->metadata ? sizeof *shell->metadata : 0u, shell->relations ? sizeof *shell->relations : 0u,
+        shell->blocks ? sizeof *shell->blocks : 0u, shell->images ? sizeof *shell->images : 0u};
+    for (uint32_t i = 0; i < sizeof bases / sizeof bases[0]; ++i)
         if (!shell_span_valid((uintptr_t)bases[i], sizes[i]) ||
-            ranges_overlap((uintptr_t)bases[i], sizes[i], (uintptr_t)blocks, sizeof *blocks)) return YAN_SHELL_INVALID;
-    }
-    if (!blocks->initialized || blocks->fs != shell->fs) return YAN_SHELL_INVALID;
-    if (blocks->busy) return YAN_SHELL_BUSY;
-    shell->blocks = blocks;
+            (i != skip && ranges_overlap((uintptr_t)bases[i], sizes[i], (uintptr_t)obj, len))) return YAN_SHELL_INVALID;
+    YanFs *ofs = skip == 10u ? ((YanBlockContext *)obj)->fs : ((YanImageContext *)obj)->fs;
+    bool init = skip == 10u ? ((YanBlockContext *)obj)->initialized : ((YanImageContext *)obj)->initialized;
+    bool busy = skip == 10u ? ((YanBlockContext *)obj)->busy : ((YanImageContext *)obj)->busy;
+    if (!init || ofs != shell->fs) return YAN_SHELL_INVALID;
+    if (busy) return YAN_SHELL_BUSY;
+    if (skip == 10u) shell->blocks = obj; else shell->images = obj;
     return YAN_SHELL_OK;
 }
+YanShellResult yan_shell_bind_blocks(YanShell *s, YanBlockContext *b) { return shell_bind_opt(s, b, sizeof *b, 10u); }
+YanShellResult yan_shell_bind_images(YanShell *s, YanImageContext *im) { return shell_bind_opt(s, im, sizeof *im, 11u); }
 
 YanShellResult yan_shell_execute(YanShell *shell, const uint8_t *line,
                                  uint32_t length)
@@ -2877,6 +2912,7 @@ YanShellResult yan_shell_execute(YanShell *shell, const uint8_t *line,
         if (shell->blocks != NULL &&
             ranges_overlap((uintptr_t)shell->blocks, sizeof *shell->blocks,
                            begin, length)) return YAN_SHELL_INVALID;
+        if (shell->images != NULL && ranges_overlap((uintptr_t)shell->images, sizeof *shell->images, begin, length)) return YAN_SHELL_INVALID;
     }
 
     shell->busy = true;

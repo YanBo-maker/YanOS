@@ -17,7 +17,7 @@ from run_yanfs_mutation import HarnessError, classify_run, parse_unity
 
 FORMAT_SOURCES = ('note_blocks_format.c', 'note_metadata_format.c', 'search_text.c')
 SERVICE_SOURCES = FORMAT_SOURCES + ('note_blocks.c', 'yanfs.c')
-SHELL_SOURCES = SERVICE_SOURCES + ('shell.c', 'note_relations.c', 'note_metadata.c',
+SHELL_SOURCES = SERVICE_SOURCES + ('shell.c', 'note_images.c', 'note_images_format.c', 'note_relations.c', 'note_metadata.c',
     'search.c', 'search_linear.c', 'search_terms.c', 'search_terms_linear.c',
     'search_terms_index.c', 'search_terms_core.c')
 GROUPS = {
@@ -37,7 +37,7 @@ def required_inputs(suites):
               'os/note_metadata_format.h', 'os/note_metadata.h',
               'os/note_metadata_format_internal.h',
               'os/note_relations.h', 'os/note_blocks_format.h',
-              'os/note_blocks.h', 'os/search_terms.h',
+              'os/note_blocks.h', 'os/note_images_format.h', 'os/note_images.h', 'os/search_terms.h',
               'os/search_terms_core.h', 'os/search_terms_linear.h',
               'os/search_terms_index.h']
     for suite in suites:

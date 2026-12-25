@@ -4,6 +4,7 @@
 #include "note_metadata.h"
 #include "note_relations.h"
 #include "note_blocks.h"
+#include "note_images.h"
 #include "search.h"
 #include "search_terms.h"
 #include "yanfs.h"
@@ -108,6 +109,7 @@ typedef struct {
     YanNoteContext *metadata;
     YanRelationContext *relations;
     YanBlockContext *blocks;
+    YanImageContext *images;
     YanShellOutput output;
     bool initialized;
     bool busy;
@@ -183,6 +185,7 @@ YanShellResult yan_shell_bind_relations(YanShell *, YanRelationContext *);
  * the other bindings; NULL unbinds, BUSY precedes all bind parameters. The
  * unbound shell keeps its previous command set and help byte-for-byte. */
 YanShellResult yan_shell_bind_blocks(YanShell *, YanBlockContext *);
+YanShellResult yan_shell_bind_images(YanShell *, YanImageContext *);
 
 /* Runs one net line, already stripped of CR/LF by the caller's line reader.
  *

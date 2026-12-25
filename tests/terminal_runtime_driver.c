@@ -122,7 +122,7 @@ enum { FAULT_NONE = 0, FAULT_IO = 1, FAULT_PROTOCOL = 2 };
  * APP_REASON_BLOCK_INIT (23, token BLOCK_INIT) is an owner failure while
  * every unassigned code stays a harness error. */
 #define APP_FAIL_TOP UINT32_C(0x71000000)
-#define APP_REASON_LAST 24u
+#define APP_REASON_LAST 25u
 #define FIXTURE_FAIL_TOP UINT32_C(0x72000000)
 #define FIXTURE_FAIL_LAST 17u
 
