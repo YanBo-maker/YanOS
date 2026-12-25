@@ -135,3 +135,15 @@
 2. **PR-2（R3）**：`host/note_write.*` 底层无 16 KiB 上限替换辅助 + `host/image_assets.*` + 路径安全、两阶段故障注入回滚、同哈希缺失补回、`yan_run` 锁互斥与 `yan_migrate` 联合测试。
 3. **PR-3（R4）**：`tools/mcp_image.*` + `mcp_protocol`/`mcp_worker`/`yan_mcp` 最小适配 + stdio 测试、满 1 MiB 图像传输、`mcp==2.3.0` 官方 SDK 验收与 `mcp_mutation` 扩充。
 4. **PR-4（文档交付）**：`0037` `VERIFY 执行记录`、`README.md`、`docs/STATUS.md` 三处及 `docs/STATUS-history.md`、`docs/specs/README.md` 同步。
+
+## VERIFY 执行记录
+
+### R1 + R2 本地实现、回归与独立审查（2026-12-25）
+
+- **源码提交与预算**：纯文档规格锁定提交 `bc5efd6`；代码与测试分两条提交：`a98951e`（`0037 R1`）与 `fd8c482`（`0037 R2`）。非测试生产代码新增 `399` 行（净增 `384` 行，`<= 400` 行），`sizeof(YanImageContext) <= 16384` 静态断言成立，零 `YanArena` 分配，`layering_gate` 扫描 `os/` 56 文件通过。
+- **本机实测计数与耗时（冻结树 `fd8c4822b2e5c12a43fad7eb08ff059d158c0bd0`）**：
+  - Linux/WSL Release 全配置（开启 `YAN_BUILD_TOOLS`、`YAN_BUILD_SEMANTIC`、`YAN_ENABLE_MUTATION_TESTS`、`YAN_MCP_SDK_PYTHON`，总注册 `206` 项 = 默认 `188` 项 + 实际变异 `18` 组）：`ctest -E '_mutation$' -j4` **188/188 通过（0 跳过，258.86 s）**，完整日志 `build/20261225-0037-r1-r2/wsl-release-default-ctest.log`。
+  - 实际变异检查：`note_images_mutation`（12/12 变异体由指定 owner 及断言检出，0 存活）、`terminal_mutation`（0 存活）、`note_blocks_mutation`（0 存活）均 100% 通过。
+  - Linux/WSL Debug + ASan/UBSan（定向图片套件）：`note_images_format`、`note_images`、`note_images_mutation_gate`、`guest_note_images` **4/4 通过（3.41 s）**。
+  - Windows 原生 MSVC 19.44（Debug，`/W4 /WX /utf-8`）：全目标零警告编译，默认套件 **94/94 通过（0 跳过，245.33 s）**。
+- **独立审查轮次**：外部 `dsh` 当前不可用（项目所有者已确认）；按所有者指令由内置独立只读审查子 Agent（会话 `5e14666b`）完成 2 轮审查：R1 检出 `B1`（`os/note_images.c` 栈数组未初始化尾字节拷贝）与 `B2`（测试文件 MSVC `C4996`/`C4295`），修复后同一会话 R2 复核 **PASS（0 阻塞项）**。证据目录：`build/20261225-0037-r1-r2/`。远端精确 head 三平台 CI 待发布后核验。
