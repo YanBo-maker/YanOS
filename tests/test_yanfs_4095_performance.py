@@ -448,6 +448,34 @@ class Repeat4095Controls(unittest.TestCase):
                              'a repeat must run the full oracle, not just compare counters')
             self.assertEqual(row['attempts'][0]['raw_status'],row['attempts'][1]['raw_status'])
 
+    def test_legacy_repeat_status_drift_keeps_round_one_pass_and_fails_plan(self):
+        def run_drift(harness_fault=False):
+            with tempfile.TemporaryDirectory(prefix='yanfs-repeat-control-') as temp:
+                base=Path(temp);source=self.source_fixture(base);run,_=self.controlled_matrix()
+                def wrapped(work,name,argv,timeout=600):
+                    if harness_fault and name=='driver' and work.name=='4095-mount.repeat1':
+                        raise entry.runtime.HarnessError('controlled transport failure')
+                    res=run(work,name,argv,timeout)
+                    if name=='driver' and work.name=='4095-ls.repeat1':
+                        values=observation(4095,'ls')['values']
+                        values['perf_total']=str(int(values['perf_total'])+1)
+                        (work/'status').write_text(''.join('%s=%s\n'%kv for kv in values.items()))
+                    return res
+                with patch.object(sys,'argv',self.argv(base,source,'--sizes','4095','--repeat','2')),\
+                     patch.object(entry.runtime,'tool_available',return_value=True),\
+                     patch.object(entry,'execute',side_effect=wrapped):
+                    with contextlib.redirect_stdout(io.StringIO()): code=entry.main()
+                return code,json.loads(next((base/'work').glob('run-*/manifest.json')).read_text())
+        code,manifest=run_drift(harness_fault=False)
+        self.assertEqual(1,code);self.assertEqual('FAIL',manifest['status'])
+        self.assertEqual(0,manifest['failures']);self.assertEqual(1,manifest['step_inconsistencies'])
+        row=[r for r in manifest['cases'] if r['case']=='ls'][0]
+        self.assertEqual('PASS',row['status']);self.assertEqual('PASS',row['attempts'][1]['status'])
+        self.assertEqual([dict(run=2,differences=dict(perf_total='7001'))],row['reproducibility'])
+        code,manifest=run_drift(harness_fault=True)
+        self.assertEqual(2,code);self.assertEqual('HARNESS_ERROR',manifest['status'])
+        self.assertEqual(1,manifest['harness_errors']);self.assertEqual(1,manifest['step_inconsistencies'])
+
     def harness_fault(self,mode,corrupt=None,extra=()):
         with tempfile.TemporaryDirectory(prefix='yanfs-repeat-control-') as temp:
             base=Path(temp);source=self.source_fixture(base)
