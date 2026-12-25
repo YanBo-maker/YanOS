@@ -1079,6 +1079,53 @@ static void test_concept_order_is_id_order(void)
     TEST_ASSERT_EQUAL_STRING("zulu", yan_kg_concept_at(&graph, 3u)->id);
 }
 
+static int bad_mode;
+static YanKgResult reenter_res;
+static YanSemanticResult bad_next(void *ctx, uint32_t *cur, YanSemanticFile *out)
+{
+    (void)ctx;
+    if (bad_mode == 0) { return YAN_SEMANTIC_BUSY; }
+    memset(out, 0, sizeof *out); out->name[0] = 'n';
+    out->slot = bad_mode == 1 ? 0u : 63u;
+    if (bad_mode != 1) { ++*cur; }
+    return YAN_SEMANTIC_OK;
+}
+static YanSemanticResult reenter_read(void *ctx, const char *n, uint32_t off, uint8_t *out, uint32_t len)
+{
+    if (reenter_res == YAN_KG_OK) { reenter_res = yan_kg_build(&graph, &source, NULL); }
+    return fake_read(ctx, n, off, out, len);
+}
+static void test_entry_invalid_callback_and_reentrant_rebuild(void)
+{
+    YanKgMatch m;
+    YanKgSummary s;
+    YanSemanticSource bad = {NULL, 0u, bad_next, fake_read, 0u};
+    TEST_ASSERT_EQUAL(YAN_KG_NOT_FOUND, yan_kg_lookup(&graph, (const uint8_t *)"a", 1u, &m));
+    TEST_ASSERT_EQUAL(YAN_KG_INVALID, yan_kg_lookup(NULL, (const uint8_t *)"a", 1u, &m));
+    TEST_ASSERT_EQUAL(YAN_KG_INVALID, yan_kg_lookup(&graph, (const uint8_t *)"a", 1u, (YanKgMatch *)(void *)&graph));
+    TEST_ASSERT_EQUAL(YAN_KG_INVALID, yan_kg_lookup(&graph, (const uint8_t *)"\xff", 1u, &m));
+    TEST_ASSERT_EQUAL(YAN_KG_INVALID, yan_kg_build(NULL, &source, NULL));
+    TEST_ASSERT_EQUAL(YAN_KG_INVALID, yan_kg_build(&graph, NULL, NULL));
+    TEST_ASSERT_EQUAL(YAN_KG_INVALID, yan_kg_build(&graph, &source, (YanKgSummary *)(void *)&graph));
+    TEST_ASSERT_EQUAL(YAN_KG_INVALID, yan_kg_build(&graph, &bad, NULL));
+    bad.file_capacity = 63u; bad_mode = 0;
+    TEST_ASSERT_EQUAL(YAN_KG_IO, yan_kg_build(&graph, &bad, NULL));
+    for (bad_mode = 1; bad_mode <= 2; ++bad_mode) { TEST_ASSERT_EQUAL(YAN_KG_CORRUPT, yan_kg_build(&graph, &bad, NULL)); }
+    TEST_ASSERT_EQUAL_STRING("PROTOCOL", yan_kg_result_name(YAN_KG_PROTOCOL));
+    fake_add("a", 0u, "@block b\n@kg concept alpha 甲\n");
+    TEST_ASSERT_EQUAL(YAN_KG_OK, yan_kg_build(&graph, &source, &s));
+    bad_mode = 1;
+    TEST_ASSERT_EQUAL(YAN_KG_CORRUPT, yan_kg_build(&graph, &bad, NULL));
+    fake_reset(); fake_add("b", 0u, "@block b\n@kg concept beta 乙\n");
+    source.read = reenter_read; reenter_res = YAN_KG_OK;
+    TEST_ASSERT_EQUAL(YAN_KG_OK, yan_kg_build(&graph, &source, &s));
+    TEST_ASSERT_EQUAL(YAN_KG_BUSY, reenter_res);
+    TEST_ASSERT_EQUAL_UINT32(1u, yan_kg_concept_count(&graph));
+    TEST_ASSERT_EQUAL(YAN_KG_NOT_FOUND, yan_kg_lookup(&graph, (const uint8_t *)"alpha", 5u, &m));
+    TEST_ASSERT_EQUAL(YAN_KG_OK, yan_kg_lookup(&graph, (const uint8_t *)"beta", 4u, &m));
+    TEST_ASSERT_EQUAL_STRING("乙", yan_kg_concept_at(&graph, m.concept)->name);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1121,5 +1168,6 @@ int main(void)
     RUN_TEST(test_source_failure_is_io);
     RUN_TEST(test_lookup_argument_rules);
     RUN_TEST(test_concept_order_is_id_order);
+    RUN_TEST(test_entry_invalid_callback_and_reentrant_rebuild);
     return UNITY_END();
 }

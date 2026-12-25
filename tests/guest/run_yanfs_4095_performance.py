@@ -37,7 +37,10 @@ def main():
     # Guest step counts are the simulator's instruction counter, not a clock, so
     # they must be bit-identical between runs. --repeat 2 turns that claim into a
     # check; the default of 1 leaves the matrix exactly as it was.
-    parser.add_argument('--repeat',type=int,default=1)
+    # cases[].status keeps round-1; repeat drift goes to attempts/reproducibility
+    # and decides top-level manifest.status and the process exit code.
+    parser.add_argument('--repeat',type=int,default=1,
+        help='legacy repeat count; cases[].status stays round-1, drift goes to attempts/reproducibility and top-level status/exit code')
     # --sizes narrows the matrix so the determinism check can run 4095 only,
     # instead of paying for all three sizes twice.
     parser.add_argument('--sizes',default='')
@@ -165,6 +168,8 @@ def main():
                 # 0043-R2: every legacy --repeat attempt also runs the complete
                 # oracle, in its own fresh directory, and is compared with the
                 # first round as a whole status table plus exit code.
+                # cases[].status preserves round-1; drift goes to attempts/reproducibility
+                # and makes top-level manifest['status'] == 'FAIL' (exit 1), unless HARNESS_ERROR (exit 2).
                 attempts=[dict(first)]
                 for attempt in range(1,args.repeat):
                     attempts.append(run_case(n,case,image,label+'.repeat%d'%attempt))

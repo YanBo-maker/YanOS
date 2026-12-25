@@ -1,3 +1,4 @@
+#include "mcp_graph.h"
 #include "mcp_protocol.h"
 #include "mcp_worker.h"
 #include "unity.h"
@@ -690,6 +691,11 @@ static void test_worker_frame_validation_and_tokens(void)
     TEST_ASSERT_FALSE(yan_mcp_worker_frame_valid(&header,sizeof header));
     TEST_ASSERT_FALSE(yan_mcp_worker_frame_valid(&header,sizeof header+2));
 }
+static void test_graph_protocol_result_collapses_to_io(void)
+{
+    TEST_ASSERT_EQUAL_STRING("IO", yan_mcp_graph_result_name(YAN_KG_PROTOCOL));
+    TEST_ASSERT_EQUAL_STRING("PROTOCOL", yan_kg_result_name(YAN_KG_PROTOCOL));
+}
 int main(void)
 {
     UNITY_BEGIN();
@@ -713,5 +719,6 @@ int main(void)
     RUN_TEST(test_reply_status_limit_and_io);
     RUN_TEST(test_reply_exact_wire_boundary);
     RUN_TEST(test_worker_frame_validation_and_tokens);
+    RUN_TEST(test_graph_protocol_result_collapses_to_io);
     return UNITY_END();
 }
