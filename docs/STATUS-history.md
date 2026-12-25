@@ -1045,3 +1045,7 @@ Issue #179 的分层检查范围说明已本地完成：[检查器](../tests/lay
 ## 2026-12-25：0035/0036/0041 规格状态归口前「下一步」快照
 
 [决策 0001](decisions/0001-roadmap-A-D-B.md)–[0009](decisions/0009-graph-agent-access.md) 中已立项的 0033–0036、0040–0045 均已合入 `main`。0035、0036、0041 的规格状态仍为 `Approved`（待项目所有者裁定是否转为 `Implemented`）。[决策 0003](decisions/0003-file-limit-and-images.md) 拆出的 0037（笔记图片）尚未入库或实现；[决策 0005](decisions/0005-note-meta-mcp-tool.md) 中 MCP 侧 `search` 的 `tag:` 操作符仍待独立立项；C（U-mode / syscall）继续暂缓，前端保持预留。
+
+## 2026-12-25：启动 0037 阶段前替换的原「当前阶段」
+
+0045只读MCP图工具已随[PR #196](https://github.com/YanBo-maker/YanOS/pull/196)合入main（`69c1706`）：Agent可查询显式概念和命题，并按同次来源身份读取原文。[规格与验收](specs/0045-graph-mcp-tools.md#verify-执行记录)。前端保持预留。

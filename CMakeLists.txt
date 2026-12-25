@@ -169,6 +169,16 @@ target_link_libraries(yan_blocks PUBLIC yan_blocks_format yan_fs)
 target_compile_options(yan_blocks PRIVATE ${YAN_WARNINGS})
 target_link_libraries(yan_shell PUBLIC yan_blocks)
 
+add_library(yan_images_format STATIC os/note_images_format.c)
+target_include_directories(yan_images_format PUBLIC os)
+target_link_libraries(yan_images_format PUBLIC yan_blocks_format)
+target_compile_options(yan_images_format PRIVATE ${YAN_WARNINGS})
+add_library(yan_images STATIC os/note_images.c)
+target_include_directories(yan_images PUBLIC os)
+target_link_libraries(yan_images PUBLIC yan_images_format yan_fs)
+target_compile_options(yan_images PRIVATE ${YAN_WARNINGS})
+target_link_libraries(yan_shell PUBLIC yan_images)
+
 # 0029 pure Host preprocessing has no model, HTTP or Guest dependency.
 add_library(yan_semantic_text STATIC host/semantic_sha256.c host/semantic_text.c)
 target_include_directories(yan_semantic_text PUBLIC host)
@@ -278,6 +288,8 @@ if(YAN_BUILD_TOOLS AND UNIX AND YAN_RISCV_GCC)
         "${CMAKE_CURRENT_SOURCE_DIR}/os/note_relations.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/os/note_blocks_format.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/os/note_blocks.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/os/note_images_format.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/os/note_images.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/os/search_terms_linear.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/os/search_terms_core.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/os/search_terms_index.c"
@@ -290,7 +302,7 @@ if(YAN_BUILD_TOOLS AND UNIX AND YAN_RISCV_GCC)
         list(APPEND _yan_terminal_sources "${CMAKE_CURRENT_SOURCE_DIR}/os/memory.c")
     endif()
     set(_yan_terminal_headers)
-    foreach(_header arena note_blocks note_blocks_format note_relations note_metadata note_metadata_format block console editor memory line platform search search_linear search_terms search_terms_core search_terms_index search_terms_linear search_text shell sort task terminal yanfs yanfs_block)
+    foreach(_header arena note_images note_images_format note_blocks note_blocks_format note_relations note_metadata note_metadata_format block console editor memory line platform search search_linear search_terms search_terms_core search_terms_index search_terms_linear search_text shell sort task terminal yanfs yanfs_block)
         list(APPEND _yan_terminal_headers "${CMAKE_CURRENT_SOURCE_DIR}/os/${_header}.h")
     endforeach()
     list(APPEND _yan_terminal_headers
@@ -1111,6 +1123,18 @@ if(BUILD_TESTING)
     add_test(NAME note_blocks_format COMMAND test_note_blocks_format)
     set_tests_properties(note_blocks_format PROPERTIES TIMEOUT 30
                          LABELS "0040-R3-AC1;0040-R3-AC2")
+    add_executable(test_note_images_format tests/test_note_images_format.c)
+    target_link_libraries(test_note_images_format PRIVATE yan_images_format unity::framework)
+    target_compile_options(test_note_images_format PRIVATE ${YAN_WARNINGS})
+    add_test(NAME note_images_format COMMAND test_note_images_format)
+    set_tests_properties(note_images_format PROPERTIES TIMEOUT 30
+                         LABELS "0037-R1-AC1;0037-R1-AC2")
+    add_executable(test_note_images tests/test_note_images.c)
+    target_link_libraries(test_note_images PRIVATE yan_shell unity::framework)
+    target_compile_options(test_note_images PRIVATE ${YAN_WARNINGS})
+    add_test(NAME note_images COMMAND test_note_images)
+    set_tests_properties(note_images PROPERTIES TIMEOUT 60
+                         LABELS "0037-R2-AC1")
     add_executable(test_note_blocks tests/test_note_blocks.c)
     target_link_libraries(test_note_blocks PRIVATE yan_blocks unity::framework)
     target_compile_options(test_note_blocks PRIVATE ${YAN_WARNINGS})
@@ -1354,6 +1378,10 @@ if(BUILD_TESTING)
             COMMAND "${Python3_EXECUTABLE}" -B
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_note_blocks_mutation_gate.py")
         set_tests_properties(note_blocks_mutation_gate PROPERTIES TIMEOUT 30)
+        add_test(NAME note_images_mutation_gate
+            COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_note_images_mutation_gate.py")
+        set_tests_properties(note_images_mutation_gate PROPERTIES TIMEOUT 30)
         add_test(NAME note_metadata_guest_gate
             COMMAND "${Python3_EXECUTABLE}" -B
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_note_metadata_guest_gate.py")
@@ -1436,6 +1464,16 @@ if(BUILD_TESTING)
                             --mkfs "$<TARGET_FILE:yan_mkfs>"
                             --guest "${YAN_TERMINAL_ELF}")
                 set_tests_properties(guest_note_blocks PROPERTIES TIMEOUT 600)
+                add_test(NAME guest_note_images
+                    COMMAND "${Python3_EXECUTABLE}" -B
+                            "${CMAKE_CURRENT_SOURCE_DIR}/tests/guest/run_note_images.py"
+                            --source "${CMAKE_CURRENT_SOURCE_DIR}"
+                            --work "${CMAKE_BINARY_DIR}/guest-note-images"
+                            --run "$<TARGET_FILE:yan_run>"
+                            --mkfs "$<TARGET_FILE:yan_mkfs>"
+                            --guest "${YAN_TERMINAL_ELF}")
+                set_tests_properties(guest_note_images PROPERTIES TIMEOUT 600
+                                     LABELS "0037-R1-AC2;0037-R2-AC1;0037-R2-AC2")
                 if(TARGET yan_mcp)
                     add_test(NAME guest_note_blocks_host
                         COMMAND "${Python3_EXECUTABLE}" -B
@@ -2117,6 +2155,14 @@ if(BUILD_TESTING)
                     --unity "${unity_SOURCE_DIR}"
                     --work "${YAN_MUTATION_WORK_ROOT}/note-blocks")
         set_tests_properties(note_blocks_mutation PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+        add_test(NAME note_images_mutation
+            COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_note_images_mutation.py"
+                    --repo "${CMAKE_CURRENT_SOURCE_DIR}"
+                    --cc "${CMAKE_C_COMPILER}"
+                    --unity "${unity_SOURCE_DIR}"
+                    --work "${YAN_MUTATION_WORK_ROOT}/note-images")
+        set_tests_properties(note_images_mutation PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
         add_test(NAME persistent_block_mutation
             COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/guest/run_persistent_mutation.py"

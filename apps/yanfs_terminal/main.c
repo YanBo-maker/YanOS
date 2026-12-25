@@ -64,6 +64,7 @@
 #include "note_metadata.h"
 #include "note_relations.h"
 #include "note_blocks.h"
+#include "note_images.h"
 #include "platform.h"
 #include "search.h"
 #include "search_linear.h"
@@ -116,6 +117,7 @@ uint32_t yan_arena_used_bytes;
 #define APP_REASON_RELATION_INIT 22u
 #define APP_REASON_BLOCK_INIT 23u
 #define APP_REASON_ARENA 24u
+#define APP_REASON_IMAGE_INIT 25u
 
 /* ---------------------------------------------------------- static storage */
 
@@ -143,6 +145,7 @@ static YanNoteContext note_context;
 static YanRelationContext relation_context;
 /* 0032 bounded workspace; no whole-library body or graph cache. */
 static YanBlockContext block_context;
+static YanImageContext image_context;
 
 /* --------------------------------------------------------------- reporting */
 
@@ -475,6 +478,8 @@ _Noreturn static void app_session(void)
         YAN_BLOCK_OK) {
         app_fail(APP_REASON_BLOCK_INIT, "BLOCK_INIT");
     }
+    if (yan_images_init(&image_context, &fs) != YAN_IMAGE_OK)
+        app_fail(APP_REASON_IMAGE_INIT, "IMAGE_INIT");
     /* The directory and the services are allocated; nothing below allocates. */
     const YanFsResult mounted = yan_fs_mount(&fs);
     if (mounted != YAN_FS_OK) {
@@ -501,6 +506,8 @@ _Noreturn static void app_session(void)
     if (yan_shell_bind_blocks(&shell, &block_context) != YAN_SHELL_OK) {
         app_fail(APP_REASON_BLOCK_INIT, "BLOCK_INIT");
     }
+    if (yan_shell_bind_images(&shell, &image_context) != YAN_SHELL_OK)
+        app_fail(APP_REASON_IMAGE_INIT, "IMAGE_INIT");
     if (yan_editor_init(&editor, &fs, output) != YAN_EDITOR_OK) {
         app_fail(APP_REASON_EDITOR_INIT, "EDITOR_INIT");
     }

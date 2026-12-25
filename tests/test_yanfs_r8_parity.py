@@ -544,7 +544,7 @@ class HarnessControls(unittest.TestCase):
                     lambda: parity.decode(bytes(bad_crc)))
 
     def test_historical_inventory_excludes_later_and_new_test_only_inputs(self):
-        later={"os/block_peek.h","os/note_metadata_format_internal.h"}
+        later={"os/block_peek.h","os/note_metadata_format_internal.h","os/note_images.h","os/note_images_format.h"}
         new={"tests/arena_trace.c","tests/arena_trace.h"}
         self.assertTrue(later.issubset(entry.runtime.GUEST_HEADERS))
         self.assertEqual(
