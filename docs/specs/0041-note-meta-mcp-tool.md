@@ -1,7 +1,7 @@
 # 0041：笔记元数据的 MCP 只读工具
 
 - **意图**：Agent 不开 Guest 终端也能读到一篇笔记的 0027 元数据（title、created、modified、tag、link 及其悬空状态），也能按标签筛选列出全库文件名，补齐 0027 观察与名单能力缺失的 MCP 用户面，使 Agent 能在不破坏头的前提下读懂笔记、整文件覆盖笔记，并自己找到「哪些笔记命中某个主题」。依据：[0005 决策](../decisions/0005-note-meta-mcp-tool.md)（闫博 2026-10-30 裁定）。
-- **状态**：Approved（2026-10-30，闫博）
+- **状态**：Implemented
 - **supersedes**：无整份替代。本规格扩展 [0033](0033-block-mcp-navigation.md) 与 [0035](0035-agent-writable-knowledge.md) 的工具集合：新增两个只读工具 `yanos_note_meta`、`yanos_note_list`，同由独立启动开关 `--allow-meta` 门控（R1 为单文件观察，R2 为全库名单与 tag AND 筛选）。0033 的六个工具、0035 的 R1–R12 与两个写工具的行为和验收条件均不改变；0035-R1-AC1 / R2-AC1 / R12-AC1 描述的仍是 0035 阶段的工具面。
 - **成功标准**（从闫博的角度看）：
   1. Agent 不看终端就能说出一篇笔记声明了哪些标题、日期、标签和链接，以及哪些链接已经指不到文件。
@@ -175,4 +175,8 @@ arguments：`{ "tags"?: string[], "expected_source"?: string }`。`tags` 可省�
 - `ctest -N` 可见 `#24 mcp_meta`、`#25 mcp_note_list`。
 - 与 Guest 交叉核对（真实 26 篇库）：`yanos_note_list` 无筛选与 Guest `meta list` 都是 26 篇；`tag:cpu` 两侧都是 `cpu-core`、`csr-map`、`interrupt-wiring`、`mie-mip`、`trap-entry` 五篇。
 - 镜像零写入（调用前后 SHA-256 相同）。
+
+### 规格状态归口（2026-12-25）
+
+项目所有者于 2026-12-25 裁定：0041 R1/R2 均已合入 `main`，规格状态由 `Approved` 更新为 `Implemented`。
 

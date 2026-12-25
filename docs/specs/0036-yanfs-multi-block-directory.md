@@ -1,7 +1,7 @@
 # 0036：YanFS 多块目录（放宽 63 个文件上限）
 
 - **意图**：一个镜像能存放远多于 63 篇笔记。目录从 1 块扩展为 mkfs 时确定的 D 块：默认 1023 个文件（D=16），最多 4095 个（D=64）。Guest 按镜像的实际容量分配内存，不按硬上限。文件名、引用语法、MCP 工具都不变；旧镜像继续可用，离线迁移后库身份不变。依据：[0003 决策记录](../decisions/0003-file-limit-and-images.md)（闫博 2026-10-20 裁定）。
-- **状态**：Approved（闫博 2026-10-20）
+- **状态**：Implemented
 - **supersedes**：无整份替代。扩展 [0021](0021-yanfs.md) 的盘上格式（新增 version 2），v1 盘上定义不变；扩展 0029/0033 的文件容量，R4 按 2026-10-21 裁定取代 0028 的普通 backlinks 全量输出约束。0035-R3-AC3 中「目录已满 63 项」按本规格理解为「目录已满（达到该镜像的容量）」。
 - **成功标准**（从闫博的角度看）：
   1. 新建镜像默认就能放 1023 篇笔记；需要时可以在 mkfs 时调大或调小，最多 4095 篇。
@@ -770,3 +770,7 @@ PR精确head的[CI 40739247812](https://github.com/YanBo-maker/YanOS/actions/run
 已知未覆盖：`run_arena_reject.py`（AC3）只测「end 越过环形基址」与「arena 太小」，「只导出一个符号」分支此前零测试，由 AC5 补齐期望。
 
 该缺口已于 2026-11-01 闭合（PR #149）：新增 `tests/guest/run_arena_pair.py`，注册名 `arena_pair`、LABELS `0036-R3-AC5`（`CMakeLists.txt:1419-1429`），三用例 only-start / only-end / neither。前两例断言 `yan_run` 以非 0 退出并打印 `exports only one of`；第三例断言两个符号都不导出的 ELF 仍能正常加载运行。三例都由 `--gcc` 现编仅含所需 `.globl` 的最小 loader，不需要镜像。第三例是必要的负对照——只测「导出单个即拒绝」无法区分「正确拒绝一个」与「把所有 ELF 都拒绝」，而后者会破坏所有既有的测试链接器。上面「此前零测试」的记述保留为当时状态。
+
+### 规格状态归口（2026-12-25）
+
+项目所有者于 2026-12-25 裁定：0036 全部需求与验收（含由 [0040](0040-4095-file-performance.md)、[0043](0043-performance-validation-dedup.md) 承接的性能验收）均已合入 `main`，规格状态由 `Approved` 更新为 `Implemented`；上文各历史小节中“整体仍为 Approved”保留为当时快照。

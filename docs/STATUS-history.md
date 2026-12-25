@@ -1041,3 +1041,7 @@ Issue #179 的分层检查范围说明已本地完成：[检查器](../tests/lay
 - 下一步旧文：[决策 0001](decisions/0001-roadmap-A-D-B.md) 的 A 与 D 的 CI 部分已经落在 main。B 的写工具代码已在 main（见 [0035](specs/0035-agent-writable-knowledge.md)）。C（U-mode / syscall）仍暂缓。0035 的规格状态仍是 Approved。
 
 **测量caveat**：上文「实测注册总数：关 145 项、开 174 项」为 `abe4b93` 时点的历史快照，后续阶段（0041–0045 及门禁补充）继续注册了新测试，该历史数字不代表当前主线注册总数。
+
+## 2026-12-25：0035/0036/0041 规格状态归口前「下一步」快照
+
+[决策 0001](decisions/0001-roadmap-A-D-B.md)–[0009](decisions/0009-graph-agent-access.md) 中已立项的 0033–0036、0040–0045 均已合入 `main`。0035、0036、0041 的规格状态仍为 `Approved`（待项目所有者裁定是否转为 `Implemented`）。[决策 0003](decisions/0003-file-limit-and-images.md) 拆出的 0037（笔记图片）尚未入库或实现；[决策 0005](decisions/0005-note-meta-mcp-tool.md) 中 MCP 侧 `search` 的 `tag:` 操作符仍待独立立项；C（U-mode / syscall）继续暂缓，前端保持预留。
