@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-0045只读MCP图工具已随[PR #196](https://github.com/YanBo-maker/YanOS/pull/196)合入main（`69c1706`）：Agent可查询显式概念和命题，并按同次来源身份读取原文。[规格与验收](specs/0045-graph-mcp-tools.md#verify-执行记录)。前端保持预留。
+0037（笔记图片）规格已按[决策 0003](decisions/0003-file-limit-and-images.md) 与 [决策 0010](decisions/0010-0037-image-index-and-repair.md) 批准锁定，正在推进 R1/R2 纯格式与 Guest 终端 `images NAME` 实现；详见 [0037](specs/0037-note-images.md)。前端保持预留。
 
 ## 已交付能力
 
@@ -74,7 +74,7 @@
 
 ## 下一步
 
-[决策 0001](decisions/0001-roadmap-A-D-B.md)–[0009](decisions/0009-graph-agent-access.md) 中已立项的 0033–0036、0040–0045 均已合入 `main`（规格状态均已归口为 `Implemented`）。[决策 0003](decisions/0003-file-limit-and-images.md) 拆出的 0037（笔记图片）尚未入库或实现；[决策 0005](decisions/0005-note-meta-mcp-tool.md) 中 MCP 侧 `search` 的 `tag:` 操作符仍待独立立项；C（U-mode / syscall）继续暂缓，前端保持预留。
+[决策 0001](decisions/0001-roadmap-A-D-B.md)–[0009](decisions/0009-graph-agent-access.md) 中已立项的 0033–0036、0040–0045 均已合入 `main`（规格状态均已归口为 `Implemented`）。[0037](specs/0037-note-images.md)（笔记图片）已批准锁定为 `Approved`，正在分阶段实现 R1–R4；[决策 0005](decisions/0005-note-meta-mcp-tool.md) 中 MCP 侧 `search` 的 `tag:` 操作符仍待独立立项；C（U-mode / syscall）继续暂缓，前端保持预留。
 
 ## 历史归档
 
