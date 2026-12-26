@@ -75,4 +75,12 @@
 
 ## VERIFY 执行记录
 
-待 R1 + R2 本机实现、全量回归、实际变异与独立审查完成后现测填入。
+### R1 + R2 本地实现、回归与独立审查（2026-12-26）
+
+- **源码提交与预算**：纯文档规格锁定提交 `ab62854`（变基自 `980dc62`）；代码与测试分两条提交：`0c4ccb8`（`0046 R1`）与 `8a359da`（`0046 R2`）。非测试生产代码毛新增 `373` 行（`<= 400` 行）：`tools/mcp_term_search.*` 复用 `os/search_terms.*` 与 `os/search_terms_linear.*` 实现纯内存查询与 `tag:` 合并语法预检、无推理进程只读检索与前后 `source_sha256` 一致性核对；`tools/yan_mcp.c`、`tools/mcp_protocol.*`、`tools/mcp_worker.*` 接入 `--allow-term-search`、`YAN_MCP_DOMAIN_TERM_SEARCH = 6`（保留 `2` 为非法域）与 `yanos_term_search`（`serverInfo.version` 保持 `"0035"`，未传 `--allow-term-search` 时全部 16 种既有开关组合 `tools/list` 原始字节 SHA-256 逐字节不变）。
+- **本机实测计数与耗时（冻结树 `8a359da00f695732f5428461281bf575f21ada10`）**：
+  - Linux/WSL Release 全配置（开启 `YAN_BUILD_TOOLS`、`YAN_BUILD_SEMANTIC`、`YAN_ENABLE_MUTATION_TESTS`、`YAN_MCP_SDK_PYTHON`，总注册 `214` 项 = 默认 `196` 项 + 实际变异 `18` 组）：`ctest -E '_mutation$' -j4` **196/196 通过（0 跳过，350.40 s）**，完整日志 `build/20261226-0046/wsl-release-default-ctest.log`（`B1` 修复后复跑全部新增/关联套件 `5/5` 通过）。
+  - 实际变异检查：`mcp_mutation`（34 个变异体 = 既有 29 + 新增 `0046` 5 项，含 `baseline`/`no-effect`/`wrong-owner`/`wrong-assertion` 控制）**1/1 通过，34/34 指定 owner 断言杀灭，0 存活（212.95 s）**；`search_terms_mutation`（`36.82 s`）与 `terminal_mutation`（`49.63 s`）亦均 **0 存活**。
+  - Linux/WSL Debug + ASan/UBSan（MCP、词项检索与 Guest 套件）：`20/20` + `20/20` 两组定向回归及 `B1` 修后复测 `5/5`（`6.23 s`）均 **100% 通过（0 跳过，零泄漏/零 UB）**；官方 `mcp==2.3.0` SDK 验收 `mcp_term_search_sdk` 同时覆盖 `"2026-07-28"` 与 `"2025-11-25"` 双协议模式、无 `.index`/`.gguf`/`llama-server` 运行、块/元数据读取串联及与生产 Guest `yanfs_terminal.elf` `search` / `search tag:...` 逐项逐行一致核对。
+  - Windows 原生 MSVC 19.44（Debug，`/W4 /WX /utf-8`）：默认套件 **94/94 通过（0 跳过，110.25 s）**，完整日志 `build/20261226-0046/win-msvc-default-ctest.log`。
+- **独立审查轮次**：外部 `dsh` 当前不可用（项目所有者已确认）；按所有者指令由内置独立只读审查子 Agent（会话 `67741510`）完成 2 轮审查：R1 检出 `B1`（`term_search_arguments` 调用外层 `fields` 而非 `fields4`，未拒绝 `arguments._meta`），先补充负例复现 `:FAIL: Expected 22 Was 21` 后改为 `fields4`，同一会话 R2 复核 **PASS（0 阻塞项）**；R1 非阻塞建议 `N1`–`N5`（含范围外历史 `list_arguments`/`graph_arguments` 的 `fields` 调用核对）随本 PR 开立 `follow-up` Issue 追踪。证据目录：`build/20261226-0046/`。远端精确 head 三平台 CI 待发布后核验。
