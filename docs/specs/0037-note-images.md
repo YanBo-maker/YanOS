@@ -1,7 +1,7 @@
 # 0037：笔记图片存储、终端观察与 MCP 读写工具
 
 - **意图**：在不改变 YanFS 盘上格式、`[[NAME#ID]]` 块引用与 `links` 元数据语义的前提下，支持为笔记导入和读取图片：图片原字节存放在镜像旁 `<realpath(image)>.assets/img/`（单张上限 1 MiB），镜像内以纯文本 `img.index` 登记 `名称 字节数 sha256` 从而自动纳入 `0035` 整库 `source_sha256`；Guest 终端通过 `images NAME` 观察正文中引用的图片及断链状态，Agent 通过受控 MCP 工具从启动指定的导入目录预览/原子导入（含同哈希缺失旁置文件补回）并按来源身份读取校验后的 MCP `image` 内容。依据：[0003 决策记录](../decisions/0003-file-limit-and-images.md)、[0010 决策记录](../decisions/0010-0037-image-index-and-repair.md)。
-- **状态**：Approved（2026-12-25，闫博）
+- **状态**：Implemented
 - **supersedes**：无。扩展 [0022](0022-terminal-file-operations.md)/[0032](0032-block-references.md) 的可选 Shell 观察命令，以及 [0033](0033-block-mcp-navigation.md)/[0035](0035-agent-writable-knowledge.md) 的可选 MCP 工具集合；既有默认工具列表与所有旧命令逐字节保持。
 - **成功标准**（从闫博的角度看）：
   1. 在笔记正文中写 `![[diagram.png]]`，在 Guest 终端执行 `images note.txt` 能看到每处图片引用的行号、字节范围、所属具名块以及该图片在 `img.index` 中是否已登记（未登记明确显示 `DANGLING`，`links note.txt` 的行为丝毫不变）。
@@ -168,4 +168,5 @@
   - 实际变异检查：`mcp_mutation`（29 个变异体 = 既有 23 + 新增 R4 6 项，含 `baseline`/`no-effect`/`wrong-owner`/`wrong-assertion` 控制）**1/1 通过，29/29 指定 owner 断言杀灭，0 存活（188.77 s）**。
   - Linux/WSL Debug + ASan/UBSan（全套 MCP、图片旁置与 Guest 图片套件）：`ctest -R '^(mcp_protocol|mcp_stdio|mcp_faults|mcp_note_tool|mcp_note|mcp_meta|mcp_note_list|mcp_graph|mcp_graph_sdk|mcp_sdk|mcp_image|mcp_image_sdk|mcp_mutation_gate|image_assets|image_assets_faults|image_assets_integration|guest_note_images)$' -j2` **17/17 通过（0 跳过，零泄漏/零 UB）**；其中官方 `mcp==2.3.0` SDK 验收 `mcp_image_sdk` 同时覆盖 `"2026-07-28"` 与 `"2025-11-25"` 双协议模式、满 `1,048,576` B 图片读写、篡改/缺失检出、同哈希补回 `repaired_asset: true` 与生产 Guest `yanfs_terminal.elf` `images note.txt` 联合核对。
   - Windows 原生 MSVC 19.44（Debug，`/W4 /WX /utf-8`）：默认套件 **94/94 通过（0 跳过，148.84 s）**，完整日志 `build/20261225-0037-r4/win-msvc-default-ctest.log`。
-- **独立审查轮次**：外部 `dsh` 当前不可用（项目所有者已确认）；按所有者指令由内置独立只读审查子 Agent（会话 `185e5d04`）完成 2 轮审查：R1 生产 C 代码 0 阻塞项，仅指出测试阻塞项 `B1`（7 种非默认 `allow_image=0` 组合需固化变更前原始字节 SHA-256 与字节前缀断言）及非阻塞项 `N1`–`N4`；补齐全部 8 项变更前原始字节 SHA-256 与前缀断言（并收口 `N1`/`N4`）后，同一会话 R2 复核 **PASS（0 阻塞项）**（`N2`/`N3` 随 PR-3 开立 `follow-up` Issue 追踪）。证据目录：`build/20261225-0037-r4/`。远端精确 head 三平台 CI 待发布后核验。
+- **独立审查轮次**：外部 `dsh` 当前不可用（项目所有者已确认）；按所有者指令由内置独立只读审查子 Agent（会话 `185e5d04`）完成 2 轮审查：R1 生产 C 代码 0 阻塞项，仅指出测试阻塞项 `B1`（7 种非默认 `allow_image=0` 组合需固化变更前原始字节 SHA-256 与字节前缀断言）及非阻塞项 `N1`–`N4`；补齐全部 8 项变更前原始字节 SHA-256 与前缀断言（并收口 `N1`/`N4`）后，同一会话 R2 复核 **PASS（0 阻塞项）**（`N2`/`N3` 已创建 [Issue #208](https://github.com/YanBo-maker/YanOS/issues/208) 追踪；文档对齐会话 `1960c1eb` 复核 `DOC_ALIGNMENT: PASS`）。证据目录：`build/20261225-0037-r4/`。
+- **远端精确 head CI 与合入记录**：[PR #207](https://github.com/YanBo-maker/YanOS/pull/207)（精确 head `a2be1de3259db8902a6399d04ab2594a85031f86`，CI Run [`51875295498`](https://github.com/YanBo-maker/YanOS/actions/runs/51875295498)）三平台全绿：`ubuntu-22.04` Release `193/193`（artifact `17882864115`）、Debug+ASan `193/193`（artifact `17883697684`，均含 `yanfs_mutation` 100% 通过与 36 条 4095 性能原始记录 oracle 复核）、`windows-2022` Debug `94/94`（artifact `17883458395`），0 跳过；已合入 `main`（`81c86bc8e2494d90cc98f18f5d667a4a5b099418`）。

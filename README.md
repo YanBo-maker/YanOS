@@ -13,8 +13,8 @@ YanOS 是一个用于学习计算机系统的项目，包含 C17 编写的 RISC-
 | YanCPU | RV32IM 整数与乘除指令、CSR、M-mode 同步异常与中断（[0004](docs/specs/0004-cpu-state-fetch.md)–[0012](docs/specs/0012-machine-interrupts.md)） |
 | Yan Machine Platform | Bus、RAM、CLINT、PLIC、UART、Host 传输通道与持久化块镜像（[0003](docs/specs/0003-machine-bus-ram.md)、[0014](docs/specs/0014-host-transport-channel.md)–[0016](docs/specs/0016-plic-gateway-and-irq-lines.md)、[0020](docs/specs/0020-persistent-block-image.md)） |
 | YanOS 与 YanFS | Guest trap 环境、控制台驱动、块请求协议、协作式任务运行时（[0013](docs/specs/0013-guest-trap-environment.md)、[0017](docs/specs/0017-console-and-os-layout.md)–[0019](docs/specs/0019-cooperative-runtime.md)）；单根目录连续 extent 文件系统，支持 v1（63 文件）与 v2 多块目录（默认 1023、最多 4095 文件）及离线迁移（[0021](docs/specs/0021-yanfs.md)、[0036](docs/specs/0036-yanfs-multi-block-directory.md)） |
-| Guest 终端知识工具 | 文件管理、16 KiB 多行文本编辑、字面与词项检索、版本化元数据头与标签筛选、文件关系与具名块（`@block` / `[[NAME#ID]]`）导航（[0022](docs/specs/0022-terminal-file-operations.md)–[0028](docs/specs/0028-knowledge-relations.md)、[0032](docs/specs/0032-block-references.md)） |
-| Host 检索、知识图与 MCP | 旁置向量语义检索与可核验 JSON 上下文包（[0029](docs/specs/0029-host-semantic-search.md)、[0030](docs/specs/0030-retrieval-context-json.md)）、显式概念与命题图（[0044](docs/specs/0044-evidence-knowledge-graph.md)），以及 stdio MCP 的检索、块导航、元数据、知识图与受控写入工具（[0031](docs/specs/0031-mcp-retrieval-tools.md)、[0033](docs/specs/0033-block-mcp-navigation.md)、[0035](docs/specs/0035-agent-writable-knowledge.md)、[0041](docs/specs/0041-note-meta-mcp-tool.md)、[0045](docs/specs/0045-graph-mcp-tools.md)） |
+| Guest 终端知识工具 | 文件管理、16 KiB 多行文本编辑、字面与词项检索、版本化元数据头与标签筛选、文件关系、具名块（`@block` / `[[NAME#ID]]`）导航及图片引用（`![[IMG]]` / `images`）观察（[0022](docs/specs/0022-terminal-file-operations.md)–[0028](docs/specs/0028-knowledge-relations.md)、[0032](docs/specs/0032-block-references.md)、[0037](docs/specs/0037-note-images.md)） |
+| Host 检索、知识图与 MCP | 旁置向量语义检索与可核验 JSON 上下文包（[0029](docs/specs/0029-host-semantic-search.md)、[0030](docs/specs/0030-retrieval-context-json.md)）、显式概念与命题图（[0044](docs/specs/0044-evidence-knowledge-graph.md)）、旁置图片存储（[0037](docs/specs/0037-note-images.md)），以及 stdio MCP 的检索、块导航、元数据、知识图、笔记写入与图片读写工具（[0031](docs/specs/0031-mcp-retrieval-tools.md)、[0033](docs/specs/0033-block-mcp-navigation.md)、[0035](docs/specs/0035-agent-writable-knowledge.md)、[0037](docs/specs/0037-note-images.md)、[0041](docs/specs/0041-note-meta-mcp-tool.md)、[0045](docs/specs/0045-graph-mcp-tools.md)） |
 
 代码按职责分区：Host 侧 `src/` 与 `include/` 负责 CPU、Bus 与设备，`host/` 负责检索核心、知识图、索引与镜像适配，`tools/` 负责 Host CLI 和 MCP 服务；Guest 侧 `os/` 负责驱动、运行时与 YanFS，`apps/` 为生产应用，`tests/` 负责验证。依赖方向为 `apps/` → `os/`，生产应用与 `os/` 不引用 `tests/`。默认的[分层检查器](tests/layering_gate.py)只扫描 `os/` 中的单行字面 `#include` 并按区分大小写的 `tests/` 路径段匹配（反斜杠路径先归一）；反斜杠续行、大小写变体、宏及间接依赖不在检测范围内，单向依赖约束仍须遵守。
 
@@ -72,6 +72,7 @@ python3 tools/yan_shell.py --run build/terminal/yan_run \
 - **字面与词项检索**（[0025](docs/specs/0025-knowledge-search.md)、[0026](docs/specs/0026-term-search-index.md)、[os/search.h](os/search.h)、[os/search_terms.h](os/search_terms.h)）：`grep SUBSTR` 按字面字节子串返回匹配行（跳过含 NUL 文件）；`search TERMS...` 做同行词项 AND 排名并返回前 20 条安全摘要，配合 `index status`、`rebuild`、`index clear` 管理 RAM 倒排索引（超容量自动回退全量扫描）。
 - **元数据与文件关系**（[0027](docs/specs/0027-note-metadata.md)、[0028](docs/specs/0028-knowledge-relations.md)、[os/note_metadata.h](os/note_metadata.h)、[os/note_relations.h](os/note_relations.h)）：`meta set|tag|link|show|list` 维护文件头部的 `title`、`tag`、日期与链接，`search tag:TAG ...` 先按标签 AND 筛选；`links`、`backlinks`、`related` 只读观察向外链接、反向引用与关联排序。
 - **具名块与精确引用**（[0032](docs/specs/0032-block-references.md)、[os/note_blocks.h](os/note_blocks.h)）：正文用 `@block ID` 声明块，用 `[[NAME#ID]]` 引用；`block list`、`block show`、`block refs`、`block backlinks` 查看块范围、原文与前 20 处正反向引用（含总数与断链状态）。
+- **笔记图片引用观察**（[0037](docs/specs/0037-note-images.md)、[os/note_images.h](os/note_images.h)）：正文用单行 `![[IMG]]` 引用旁置图片（与 `[[NAME#ID]]` 和 `links` 互不干扰）；`images NAME` 查看前 20 处引用的行号、字节范围、所属具名块及在 `img.index` 中的登记/断链状态。
 
 离线扩容或调整目录容量可使用 `yan_migrate`（需先退出 Guest 并保持源镜像及 `.assets` 稳定）：
 
@@ -121,11 +122,12 @@ build/semantic/yan_mcp --disk-image /absolute/path/notes.img \
   --runner /absolute/path/llama-server
 ```
 
-四个路径参数必填；只调用块、元数据、知识图或写工具时，`--index`、`--model`、`--runner` 可指向尚不存在的文件，不启动推理进程。`serverInfo.version` 固定为 `"0035"`。默认启动暴露六个只读工具（`yanos_search`、`yanos_index_status`、`yanos_block_list`、`yanos_block_read`、`yanos_block_refs`、`yanos_block_backlinks`，见 [0031](docs/specs/0031-mcp-retrieval-tools.md)、[0033](docs/specs/0033-block-mcp-navigation.md)）；三个独立可选开关可按固定顺序追加工具：
+四个路径参数必填；只调用块、元数据、知识图、图片或写工具时，`--index`、`--model`、`--runner` 可指向尚不存在的文件，不启动推理进程。`serverInfo.version` 固定为 `"0035"`。默认启动暴露六个只读工具（`yanos_search`、`yanos_index_status`、`yanos_block_list`、`yanos_block_read`、`yanos_block_refs`、`yanos_block_backlinks`，见 [0031](docs/specs/0031-mcp-retrieval-tools.md)、[0033](docs/specs/0033-block-mcp-navigation.md)）；四个独立可选开关可按固定顺序追加工具：
 
 - `--allow-meta`：追加只读元数据工具 `yanos_note_meta`、`yanos_note_list`（[0041](docs/specs/0041-note-meta-mcp-tool.md)）；
 - `--allow-write`：追加写工具 `yanos_note_create`、`yanos_note_replace`（[0035](docs/specs/0035-agent-writable-knowledge.md)、[写入类 MCP 工具](docs/mcp-write-tools.md)）；
-- `--allow-graph`：追加只读知识图工具 `yanos_graph_list`、`yanos_graph_query`（[0045](docs/specs/0045-graph-mcp-tools.md)、[通过 MCP 查询知识图](docs/knowledge-graph.md#通过mcp查询)）。
+- `--allow-graph`：追加只读知识图工具 `yanos_graph_list`、`yanos_graph_query`（[0045](docs/specs/0045-graph-mcp-tools.md)、[通过 MCP 查询知识图](docs/knowledge-graph.md#通过mcp查询)）；
+- `--allow-image`：追加只读图片工具 `yanos_image_list`、`yanos_image_read`（核对 `<realpath(镜像)>.assets/img/<NAME>` 大小与 SHA-256 与 `img.index` 一致后返回单份 Base64 MCP `image` 内容，单条响应上限 1.5 MiB）；与 `--allow-write` 同时开启时再追加受控导入工具 `yanos_image_import`（配合 `--image-import-dir DIR` 从指定平面目录预览/原子导入最多 1 MiB 的 `.png`/`.jpg`/`.jpeg`/`.webp`/`.gif`，含同哈希缺失旁置文件补回，见 [0037](docs/specs/0037-note-images.md)、[host/image_assets.h](host/image_assets.h)）。
 
 dsh 客户端的双库配置见 [用 dsh 连接 YanOS 笔记库](docs/dsh-mcp-quickstart.md)。官方 Python SDK 集成验收固定 `mcp==2.3.0`（支持现代协议 `"2026-07-28"` 与 `"2025-11-25"`）：
 
