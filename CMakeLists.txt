@@ -401,7 +401,7 @@ if(YAN_BUILD_SEMANTIC)
     target_include_directories(yan_mcp_protocol PUBLIC tools)
     target_link_libraries(yan_mcp_protocol PUBLIC yan_semantic_text yan_blocks_format
                           yan_note_format yan_mcp_note yan_mcp_meta yan_mcp_graph
-                          yan_mcp_image yyjson::yyjson)
+                          yan_mcp_image yan_mcp_term_search yyjson::yyjson)
     target_compile_options(yan_mcp_protocol PRIVATE ${YAN_WARNINGS})
     add_executable(yan_mcp tools/yan_mcp.c tools/mcp_worker.c)
     target_link_libraries(yan_mcp PRIVATE yan_mcp_protocol yan_semantic_posix yan_block_query
@@ -544,6 +544,7 @@ if(BUILD_TESTING)
                                   yan_semantic_json yyjson::yyjson)
             target_link_options(mcp_fault_probe PRIVATE -Wl,--wrap=yan_semantic_posix_cleanup
                                 -Wl,--wrap=yan_kg_query_json
+                                -Wl,--wrap=yan_mcp_term_search_execute
                                 -Wl,--wrap=yan_semantic_llama_stop -Wl,--wrap=calloc
                                 -Wl,--wrap=write -Wl,--wrap=read -Wl,--wrap=close -Wl,--wrap=fopen -Wl,--wrap=poll)
             target_compile_options(mcp_fault_probe PRIVATE ${YAN_WARNINGS})
@@ -585,7 +586,18 @@ if(BUILD_TESTING)
                     $<TARGET_FILE:yan_run> "${YAN_TERMINAL_ELF}")
                 set_tests_properties(mcp_image_sdk PROPERTIES TIMEOUT 300
                     LABELS "0037-R4-AC2")
+                add_test(NAME mcp_term_search_sdk COMMAND "${_mcp_sdk_python}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_term_search_sdk_check.py"
+                    $<TARGET_FILE:yan_mcp> $<TARGET_FILE:yan_mkfs>
+                    $<TARGET_FILE:yan_run> "${YAN_TERMINAL_ELF}")
+                set_tests_properties(mcp_term_search_sdk PROPERTIES TIMEOUT 300
+                    LABELS "0046-R2-AC2")
             endif()
+            add_test(NAME mcp_term_search COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_term_search_checks.py"
+                --server $<TARGET_FILE:yan_mcp> --fault $<TARGET_FILE:mcp_fault_probe>)
+            set_tests_properties(mcp_term_search PROPERTIES TIMEOUT 300
+                LABELS "0046-R1-AC1;0046-R2-AC1")
             set_tests_properties(mcp_faults PROPERTIES TIMEOUT 120)
             add_test(NAME mcp_mutation_gate COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mcp_mutation_gate.py")

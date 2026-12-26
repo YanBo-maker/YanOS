@@ -2,6 +2,7 @@
 #include "knowledge_graph.h"
 #include "mcp_graph.h"
 #include "mcp_image.h"
+#include "mcp_term_search.h"
 #include "mcp_meta.h"
 #include "mcp_note.h"
 #include "note_blocks_format.h"
@@ -357,6 +358,33 @@ static bool image_import_arguments(YanMcpRequest *r,yyjson_val *args)
     if (exp) { if (!expected_value(exp,r->expected_source)) return false; r->has_expected_source=true; }
     return r->dry_run || r->has_expected_source;
 }
+static bool term_search_arguments(YanMcpRequest *r,yyjson_val *args)
+{
+    if (!fields4(args,"query","tags","expected_source",NULL)) return false;
+    yyjson_val *q=yyjson_obj_get(args,"query"), *tags=yyjson_obj_get(args,"tags"), *exp=yyjson_obj_get(args,"expected_source");
+    if (!yyjson_is_str(q)) return false;
+    size_t qlen=yyjson_get_len(q); const char *qtext=yyjson_get_str(q);
+    if (!qlen || qlen>sizeof r->query-1u || memchr(qtext,0,qlen)) return false;
+    size_t tc=0; uint8_t (*raw)[64]=NULL; uint16_t *lens=NULL;
+    if (tags) {
+        if (!yyjson_is_arr(tags)) return false;
+        tc=yyjson_arr_size(tags);
+        if (tc && (!(raw=calloc(tc,sizeof *raw)) || !(lens=calloc(tc,sizeof *lens)))) { free(raw); free(lens); return false; }
+        size_t i,max; yyjson_val *it;
+        yyjson_arr_foreach(tags,i,max,it) {
+            if (!yyjson_is_str(it) || yyjson_get_len(it)==0 || yyjson_get_len(it)>YAN_NOTE_TAG_MAX || memchr(yyjson_get_str(it),0,yyjson_get_len(it))) { free(raw); free(lens); return false; }
+            lens[i]=(uint16_t)yyjson_get_len(it); memcpy(raw[i],yyjson_get_str(it),lens[i]);
+        }
+    }
+    YanNoteTagFilter f; uint8_t kw[1024]; uint32_t kwl=0;
+    bool ok=yan_mcp_term_search_parse((const uint8_t *)qtext,(uint32_t)qlen,(const uint8_t (*)[64])raw,lens,(uint32_t)tc,&f,kw,&kwl);
+    free(raw); free(lens);
+    if (!ok || (exp && !expected_value(exp,r->expected_source))) return false;
+    r->has_expected_source=exp!=NULL; memcpy(r->query,qtext,qlen); r->query[qlen]=0;
+    r->tag_count=f.count;
+    for (uint16_t i=0;i<f.count;++i) { r->tag_length[i]=f.length[i]; memcpy(r->tag[i],f.tag[i],f.length[i]); }
+    return true;
+}
 void yan_mcp_parse(const char *text,size_t length,YanMcpSession *session,
     const YanMcpId *active,YanMcpRequest *r,const yyjson_alc *allocator)
 {
@@ -365,6 +393,7 @@ void yan_mcp_parse(const char *text,size_t length,YanMcpSession *session,
     r->allow_meta=session->allow_meta;
     r->allow_graph=session->allow_graph;
     r->allow_image=session->allow_image;
+    r->allow_term_search=session->allow_term_search;
     if (!text || !bounded(text,length)) return;
     yyjson_doc *doc=yyjson_read_opts((char *)text,length,0,allocator,NULL);
     if (!doc) return;
@@ -444,9 +473,10 @@ void yan_mcp_parse(const char *text,size_t length,YanMcpSession *session,
         bool img_list=r->allow_image && string_is(name,"yanos_image_list");
         bool img_read=r->allow_image && string_is(name,"yanos_image_read");
         bool img_import=r->allow_image && r->allow_write && string_is(name,"yanos_image_import");
+        bool term_search=r->allow_term_search && string_is(name,"yanos_term_search");
         if (!search && !status && !list && !read && !refs && !backlinks &&
             note==YAN_NOTE_TOOL_NONE && !meta && !meta_list && !graph_list &&
-            !graph_query && !img_list && !img_read && !img_import) goto done;
+            !graph_query && !img_list && !img_read && !img_import && !term_search) goto done;
         r->kind=YAN_MCP_TOOL_ERROR; r->error=0;
         if (status) { if (!args || yyjson_obj_size(args)==0) r->kind=YAN_MCP_STATUS; }
         else if (search) {
@@ -483,6 +513,9 @@ void yan_mcp_parse(const char *text,size_t length,YanMcpSession *session,
         } else if (img_import) {
             if (!args || !image_import_arguments(r,args)) goto done;
             r->kind=YAN_MCP_IMAGE_IMPORT;
+        } else if (term_search) {
+            if (!args || !term_search_arguments(r,args)) goto done;
+            r->kind=YAN_MCP_TERM_SEARCH;
         } else if (list || refs) {
             if (!args || !block_arguments(r,args,false,false)) goto done;
             r->kind=list ? YAN_MCP_BLOCK_LIST : YAN_MCP_BLOCK_REFS;
@@ -515,7 +548,7 @@ static const char *const tools_json_parts[] = {
     "\"name\":\"yanos_block_backlinks\",\"description\":\"Read-only occurrences of one target address across ASCII-ordered files, first 20 plus total, skipped non-text files and target state.\",\"inputSchema\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"name\",\"block_id\"],\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":31},\"block_id\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":31},\"expected_source\":{\"type\":\"string\",\"pattern\":\"^[0-9a-f]{64}$\"}}},\"outputSchema\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"schema_version\",\"operation\",\"source_sha256\",\"name\",\"block_id\",\"total\",\"shown\",\"skipped\",\"target_state\",\"backlinks\"],\"properties\":{\"schema_version\":{\"const\":1},\"operation\":{\"const\":\"block_backlinks\"},\"source_sha256\":{\"type\":\"string\",\"pattern\":\"^[0-9a-f]{64}$\"},\"name\":{\"type\":\"string\"},\"block_id\":{\"type\":\"string\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"shown\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":20},\"skipped\":{\"type\":\"integer\",\"minimum\":0},\"target_state\":{\"enum\":[\"OK\",\"DANGLING_FILE\",\"DANGLING_BLOCK\"]},\"backlinks\":{\"type\":\"array\",\"maxItems\":20,\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"source\",\"block_id\",\"line\",\"start\",\"end\"],\"properties\":{\"source\":{\"type\":\"string\"},\"block_id\":{\"type\":[\"string\",\"null\"]},\"line\":{\"type\":\"integer\",\"minimum\":0},\"start\":{\"type\":\"integer\",\"minimum\":0},\"end\":{\"type\":\"integer\",\"minimum\":0}}}}}},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}",
 };
 static char *tools_json_join(bool allow_write,bool allow_meta,bool allow_graph,
-                            bool allow_image,size_t *length)
+                            bool allow_image,bool allow_term_search,size_t *length)
 {
     unsigned notes=allow_write ? yan_mcp_note_tool_count() : 0;
     /* tools_json_parts is the always-on 0033 six-tool array and must not gain
@@ -539,6 +572,8 @@ static char *tools_json_join(bool allow_write,bool allow_meta,bool allow_graph,
         allow_image ? yan_mcp_image_read_tool_json() : NULL,
         allow_image && allow_write ? yan_mcp_image_import_tool_json() : NULL};
     if (allow_image && (!img[0] || !img[1] || (allow_write && !img[2]))) { *length=0; return NULL; }
+    const char *term=allow_term_search ? yan_mcp_term_search_tool_json() : NULL;
+    if (allow_term_search && !term) { *length=0; return NULL; }
     size_t total=2;
     for (unsigned i=0;i<sizeof tools_json_parts/sizeof *tools_json_parts;++i)
         total+=strlen(tools_json_parts[i]);
@@ -549,6 +584,7 @@ static char *tools_json_join(bool allow_write,bool allow_meta,bool allow_graph,
     if (graph_list) total+=1+strlen(graph_list);
     if (graph_query) total+=1+strlen(graph_query);
     for (unsigned i=0;i<3;++i) if (img[i]) total+=1+strlen(img[i]);
+    if (term) total+=1+strlen(term);
     char *text=malloc(total+1);
     if (!text) { *length=0; return NULL; }
     size_t at=0;
@@ -582,6 +618,7 @@ static char *tools_json_join(bool allow_write,bool allow_meta,bool allow_graph,
     for (unsigned i=0;i<3;++i) if (img[i]) {
         size_t n=strlen(img[i]); text[at++]=','; memcpy(text+at,img[i],n); at+=n;
     }
+    if (term) { size_t n=strlen(term); text[at++]=','; memcpy(text+at,term,n); at+=n; }
     text[at++]=']'; text[at++]='}';
     text[at]=0; *length=at; return text;
 }
@@ -642,7 +679,7 @@ YanMcpReplyStatus yan_mcp_reply_ex(const YanMcpRequest *r,const char *payload,si
         } else if (r->kind==YAN_MCP_LIST) {
             size_t tools_length=0;
             char *tools=tools_json_join(r->allow_write,r->allow_meta,
-                                        r->allow_graph,r->allow_image,&tools_length);
+                                        r->allow_graph,r->allow_image,r->allow_term_search,&tools_length);
             if (tools) body=copy_json(doc,tools,tools_length,a);
             free(tools);
         } else if (r->kind==YAN_MCP_PING) body=yyjson_mut_obj(doc);

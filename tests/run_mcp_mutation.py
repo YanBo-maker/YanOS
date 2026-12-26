@@ -32,9 +32,15 @@ REQUIRED = (
     'host/knowledge_graph_query.c', 'host/knowledge_graph_query.h',
     'host/knowledge_graph.c', 'host/knowledge_graph.h',
     'tools/mcp_image.c', 'tools/mcp_image.h',
+    'tools/mcp_term_search.c', 'tools/mcp_term_search.h',
+    'os/search_terms.c', 'os/search_terms.h',
+    'os/search_terms_core.c', 'os/search_terms_core.h',
+    'os/search_terms_linear.c', 'os/search_terms_linear.h',
+    'os/search_terms_index.c', 'os/search_terms_index.h',
     'host/image_assets.c', 'host/image_assets.h', 'host/note_write.h',
     'os/note_images_format.c', 'os/note_images_format.h',
-    'tests/mcp_image_checks.py',
+    'tests/mcp_image_checks.py', 'tests/mcp_term_search_checks.py',
+    'tests/test_mcp_term_search.c',
     'tests/test_mcp_protocol.c', 'tests/test_block_query.c',
     'tests/test_mcp_block_worker.c', 'tests/block_query_probe.c',
     'tests/block_page_oracle.py', 'tests/mcp_fault_checks.py', 'tests/mcp_checks.py',
@@ -62,14 +68,18 @@ BUILD_REQUIRED = (
     # required inputs rather than optional extras.
     'libyan_mcp_graph.a', 'libyan_knowledge_graph_query.a',
     'libyan_knowledge_graph.a',
-    'libyan_mcp_image.a', 'libyan_image_assets.a', 'libyan_images_format.a')
+    'libyan_mcp_image.a', 'libyan_image_assets.a', 'libyan_images_format.a',
+    'libyan_mcp_term_search.a', 'libyan_search_terms.a')
 SUITE_INPUTS = {
     'mcp_protocol': ('tools/mcp_protocol.c', 'host/semantic_text.c',
-                     'host/semantic_sha256.c', 'tools/mcp_worker.c'),
+                     'host/semantic_sha256.c', 'tools/mcp_worker.c',
+                     'tools/mcp_term_search.c'),
+    'mcp_term_search_unit': ('tools/mcp_term_search.c',),
     'block_query': ('host/block_query.c', 'host/semantic_posix.c',
                     'host/semantic_corpus.c'),
     'mcp_block_worker': ('tools/mcp_protocol.c', 'host/semantic_text.c',
-                         'host/semantic_sha256.c', 'tools/mcp_worker.c'),
+                         'host/semantic_sha256.c', 'tools/mcp_worker.c',
+                         'tools/mcp_term_search.c'),
     'mcp_faults': ('tools/yan_mcp.c', 'tools/mcp_worker.c'),
 }
 # label, source, exact anchor, replacement, suite, owner, assertion
@@ -179,6 +189,26 @@ MUTATIONS = (
      'if (encoded_length>YAN_MCP_IMAGE_OUTPUT_MAX)',
      'if (encoded_length>YAN_MCP_OUTPUT_MAX)',
      'mcp_protocol', 'test_image_read_reply_base64_and_limits', 'mcp_image_read_full_1mib_ok'),
+    ('term-search-allow-gate', 'tools/mcp_protocol.c',
+     'bool term_search=r->allow_term_search && string_is(name,"yanos_term_search");',
+     'bool term_search=string_is(name,"yanos_term_search");',
+     'mcp_protocol', 'test_term_search_tools_gating_and_all_32_combinations', 'mcp_term_search_gate'),
+    ('term-search-tag-only', 'tools/mcp_term_search.c',
+     'if (!have_kw || !written) return false;',
+     'if (!have_kw || !written) { *out_keyword_len = 0u; return true; }',
+     'mcp_protocol', 'test_term_search_arguments_and_domain_6', 'mcp_term_search_tag_only'),
+    ('term-search-token-map', 'tools/mcp_worker.c',
+     'return yan_mcp_term_search_result_name((YanMcpTermSearchResult)header->result);',
+     'return "IO";',
+     'mcp_protocol', 'test_term_search_arguments_and_domain_6', 'mcp_term_search_token_map'),
+    ('term-search-pre-stale', 'tools/mcp_term_search.c',
+     'if (res == YAN_MCP_TERM_SEARCH_OK && expected_source && memcmp(expected_source, before, 32u)) res = YAN_MCP_TERM_SEARCH_STALE;',
+     'if (false && expected_source) res = YAN_MCP_TERM_SEARCH_STALE;',
+     'mcp_term_search_unit', 'test_execute_tags_bad_header_skipped_and_errors', 'mcp_term_search_pre_stale'),
+    ('term-search-post-stale', 'tools/mcp_term_search.c',
+     'if (res == YAN_MCP_TERM_SEARCH_OK && memcmp(before, after, 32u)) res = YAN_MCP_TERM_SEARCH_STALE;',
+     'if (false) res = YAN_MCP_TERM_SEARCH_STALE;',
+     'mcp_term_search_unit', 'test_execute_tags_bad_header_skipped_and_errors', 'mcp_term_search_post_stale'),
 )
 
 
@@ -244,7 +274,7 @@ def main():
             source = root/(label+'-'+Path(changed).name)
             source.write_text(text.replace(old, new, 1), encoding='utf-8')
         wanted = (set(suites) if suites is not None else
-                  {'mcp_protocol', 'block_query', 'mcp_block_worker', 'mcp_faults'})
+                  {'mcp_protocol', 'mcp_term_search_unit', 'block_query', 'mcp_block_worker', 'mcp_faults'})
         results = {}
         native_libs = []
         if {'mcp_protocol', 'mcp_block_worker'} & wanted:
@@ -257,6 +287,7 @@ def main():
                 'libyan_mcp_graph.a', 'libyan_knowledge_graph_query.a',
                 'libyan_knowledge_graph.a', 'libyan_mcp_image.a',
                 'libyan_image_assets.a', 'libyan_images_format.a',
+                'libyan_search_terms.a',
                 'libyan_block_query.a', 'libyan_semantic_llama.a',
                 'libyan_semantic_json.a')]
             native_libs += [args.yyjson_lib, unity,
@@ -271,11 +302,22 @@ def main():
             native = root/(label+'-native')
             native_sources = [source if n == changed else args.repo/n for n in (
                 'tools/mcp_protocol.c', 'host/semantic_text.c', 'host/semantic_sha256.c',
-                'tools/mcp_worker.c')]
+                'tools/mcp_worker.c', 'tools/mcp_term_search.c')]
             compile_command([*flags, *map(str, native_sources),
                              str(args.repo/'tests/test_mcp_protocol.c'), *map(str, native_libs),
                              '-o', str(native)], label+'-native')
             results['mcp_protocol'] = run([str(native)], label+'-native')
+        if 'mcp_term_search_unit' in wanted:
+            ts_native = root/(label+'-term-search')
+            ts_src = source if changed == 'tools/mcp_term_search.c' else args.repo/'tools/mcp_term_search.c'
+            ts_libs = [args.build/n for n in (
+                'libyan_search_terms.a', 'libyan_semantic_posix.a', 'libyan_semantic_core.a',
+                'libyan_semantic_corpus.a', 'libyan_semantic_text.a', 'libyan_note_format.a',
+                'libyan_search_text.a', 'libyan_fs.a')] + [args.yyjson_lib, unity, '-lm']
+            compile_command([*flags, str(ts_src), str(args.repo/'tests/test_mcp_term_search.c'),
+                             '-Wl,--wrap=yan_search_terms', *map(str, ts_libs), '-o', str(ts_native)],
+                            label+'-term-search')
+            results['mcp_term_search_unit'] = run([str(ts_native)], label+'-term-search')
         if 'block_query' in wanted:
             block_native = root/(label+'-block')
             block_set = ('host/block_query.c', 'host/semantic_posix.c', 'host/semantic_corpus.c')
@@ -293,7 +335,7 @@ def main():
             block_worker = root/(label+'-block-worker')
             worker_sources = [source if n == changed else args.repo/n for n in (
                 'tools/mcp_protocol.c', 'host/semantic_text.c', 'host/semantic_sha256.c',
-                'tools/mcp_worker.c')]
+                'tools/mcp_worker.c', 'tools/mcp_term_search.c')]
             compile_command([*flags, *map(str, worker_sources),
                              str(args.repo/'tests/test_mcp_block_worker.c'),
                              *map(str, native_libs), '-o', str(block_worker)],

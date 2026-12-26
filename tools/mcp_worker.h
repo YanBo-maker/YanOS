@@ -22,7 +22,8 @@ typedef struct {
  * the 0044 YanKgResult vocabulary, mapped explicitly in its own branch. */
 typedef enum { YAN_MCP_DOMAIN_SEMANTIC = 0, YAN_MCP_DOMAIN_BLOCK = 1,
                YAN_MCP_DOMAIN_META = 3, YAN_MCP_DOMAIN_GRAPH = 4,
-               YAN_MCP_DOMAIN_IMAGE = 5 } YanMcpDomain;
+               YAN_MCP_DOMAIN_IMAGE = 5,
+               YAN_MCP_DOMAIN_TERM_SEARCH = 6 } YanMcpDomain;
 typedef struct { uint32_t domain,result,length; } YanMcpWorkerHeader;
 typedef struct { YanMcpDomain domain; uint32_t result; } YanMcpWorkerResult;
 YanMcpWorkerResult yan_mcp_execute(const YanMcpOptions *,const YanMcpRequest *,

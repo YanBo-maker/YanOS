@@ -255,8 +255,9 @@ static void test_execute_tags_bad_header_skipped_and_errors(void)
 
     /* STALE beats METADATA before scanning. */
     uint8_t wrong[32] = {0};
-    TEST_ASSERT_EQUAL_INT(YAN_MCP_TERM_SEARCH_STALE,
-        yan_mcp_term_search_execute(p_bad, (const uint8_t *)"tag:riscv irq", 13, NULL, NULL, 0, wrong, NULL, &payload, &len));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(YAN_MCP_TERM_SEARCH_STALE,
+        yan_mcp_term_search_execute(p_bad, (const uint8_t *)"tag:riscv irq", 13, NULL, NULL, 0, wrong, NULL, &payload, &len),
+        "mcp_term_search_pre_stale");
 
     /* Tagged AND query on ok.img matches only n1, emits exact schema & sha. */
     TEST_ASSERT_EQUAL_INT(YAN_MCP_TERM_SEARCH_OK,
@@ -297,8 +298,9 @@ static void test_execute_tags_bad_header_skipped_and_errors(void)
     TEST_ASSERT_EQUAL_INT(YAN_MCP_TERM_SEARCH_IO,
         yan_mcp_term_search_execute(p_ok, (const uint8_t *)"irq", 3, NULL, NULL, 0, NULL, &cancel, &payload, &len));
     hook_flip_path = p_ok;
-    TEST_ASSERT_EQUAL_INT(YAN_MCP_TERM_SEARCH_STALE,
-        yan_mcp_term_search_execute(p_ok, (const uint8_t *)"irq", 3, NULL, NULL, 0, NULL, NULL, &payload, &len));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(YAN_MCP_TERM_SEARCH_STALE,
+        yan_mcp_term_search_execute(p_ok, (const uint8_t *)"irq", 3, NULL, NULL, 0, NULL, NULL, &payload, &len),
+        "mcp_term_search_post_stale");
 }
 static void test_v2_4095_capacity_and_tool_schema(void)
 {

@@ -137,11 +137,17 @@ class Gate(unittest.TestCase):
             for name in ('libyan_mcp_graph.a', 'libyan_knowledge_graph_query.a',
                          'libyan_knowledge_graph.a',
                          'libyan_mcp_image.a', 'libyan_image_assets.a',
-                         'libyan_images_format.a'):
+                         'libyan_images_format.a',
+                         'libyan_mcp_term_search.a', 'libyan_search_terms.a'):
                 path=build/name; saved=path.read_text(); path.unlink()
                 self.assertEqual(1,invoke().returncode,name)
                 path.write_text(saved)
             for name in ('tools/mcp_image.c', 'tools/mcp_image.h',
+                         'tools/mcp_term_search.c', 'tools/mcp_term_search.h',
+                         'os/search_terms.c', 'os/search_terms.h',
+                         'os/search_terms_core.c', 'os/search_terms_core.h',
+                         'os/search_terms_linear.c', 'os/search_terms_linear.h',
+                         'os/search_terms_index.c', 'os/search_terms_index.h',
                          'host/image_assets.c', 'host/image_assets.h',
                          'host/note_write.h', 'os/note_images_format.c',
                          'os/note_images_format.h'):

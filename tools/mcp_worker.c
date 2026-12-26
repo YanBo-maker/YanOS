@@ -1,6 +1,7 @@
 #include "mcp_worker.h"
 #include "mcp_graph.h"
 #include "mcp_image.h"
+#include "mcp_term_search.h"
 #include "mcp_meta.h"
 #include "semantic_json.h"
 #include "semantic_posix.h"
@@ -276,7 +277,7 @@ bool yan_mcp_worker_frame_valid(const YanMcpWorkerHeader *header,size_t received
     if (received_bytes!=sizeof *header+header->length) return false;
     if (header->domain!=YAN_MCP_DOMAIN_SEMANTIC && header->domain!=YAN_MCP_DOMAIN_BLOCK
         && header->domain!=YAN_MCP_DOMAIN_META && header->domain!=YAN_MCP_DOMAIN_GRAPH
-        && header->domain!=YAN_MCP_DOMAIN_IMAGE)
+        && header->domain!=YAN_MCP_DOMAIN_IMAGE && header->domain!=YAN_MCP_DOMAIN_TERM_SEARCH)
         return false;
     if (header->result==0) return header->length>0;
     if (header->length!=0) return false;
@@ -288,6 +289,8 @@ bool yan_mcp_worker_frame_valid(const YanMcpWorkerHeader *header,size_t received
         return header->result<=YAN_KG_PROTOCOL;
     if (header->domain==YAN_MCP_DOMAIN_IMAGE)
         return header->result<=YAN_IMAGE_ASSET_IO;
+    if (header->domain==YAN_MCP_DOMAIN_TERM_SEARCH)
+        return header->result<=YAN_MCP_TERM_SEARCH_IO;
     return header->result<=YAN_BLOCK_QUERY_UNSUPPORTED;
 }
 const char *yan_mcp_worker_token(const YanMcpWorkerHeader *header)
@@ -316,6 +319,12 @@ const char *yan_mcp_worker_token(const YanMcpWorkerHeader *header)
         if (header->result==0) return NULL;
         if (header->result<=YAN_IMAGE_ASSET_IO)
             return yan_image_asset_result_name((YanImageAssetResult)header->result);
+        return "IO";
+    }
+    if (header->domain==YAN_MCP_DOMAIN_TERM_SEARCH) {
+        if (header->result==0) return NULL;
+        if (header->result<=YAN_MCP_TERM_SEARCH_IO)
+            return yan_mcp_term_search_result_name((YanMcpTermSearchResult)header->result);
         return "IO";
     }
     if (header->result==0) return NULL;
@@ -363,6 +372,12 @@ YanMcpWorkerResult yan_mcp_execute(const YanMcpOptions *options,
         result.result=(uint32_t)(request->kind==YAN_MCP_IMAGE_LIST
             ? yan_mcp_image_list_execute(options->image,request->offset,expected,cancel,payload,length)
             : yan_mcp_image_read_execute(options->image,request->name,expected,cancel,payload,length));
+    } else if (request->kind==YAN_MCP_TERM_SEARCH) {
+        result.domain=YAN_MCP_DOMAIN_TERM_SEARCH;
+        const uint8_t *expected=request->has_expected_source ? request->expected_source : NULL;
+        result.result=(uint32_t)yan_mcp_term_search_execute(options->image,(const uint8_t *)request->query,
+            (uint32_t)strlen(request->query),request->tag_count?(const uint8_t (*)[64])request->tag:NULL,
+            request->tag_count?request->tag_length:NULL,request->tag_count,expected,cancel,payload,length);
     } else if (request->kind==YAN_MCP_BLOCK_LIST || request->kind==YAN_MCP_BLOCK_READ ||
         request->kind==YAN_MCP_BLOCK_REFS || request->kind==YAN_MCP_BLOCK_BACKLINKS) {
         result.domain=YAN_MCP_DOMAIN_BLOCK;
