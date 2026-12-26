@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-0047（曜石黑在线 YanOS 终端、知识体系全息视图与特权指令审批服务）规格已按 [决策 0012](decisions/0012-0047-web-terminal-and-privileges.md) 批准锁定（`Python FastAPI` + `React / TypeScript / Tailwind CSS` 单端口托管于独立 `web/` 目录），正在推进 R1/R2 后端真机命令驱动、知识聚合与主客特权指令审批队列实现；详见 [0047](specs/0047-web-terminal-service.md)。
+0047（曜石黑在线 YanOS 终端、知识体系全息视图与特权指令审批服务）规格已按 [决策 0012](decisions/0012-0047-web-terminal-and-privileges.md) 批准锁定（`Python FastAPI` + `React / TypeScript / Tailwind CSS` 单端口托管于独立 `web/` 目录），R1/R2 后端与特权指令审批服务已本地实现并待 PR-1 CI 核验，正在推进 R3/R4 曜石黑前端与知识体系全息视图；详见 [0047](specs/0047-web-terminal-service.md)。
 
 ## 已交付能力
 

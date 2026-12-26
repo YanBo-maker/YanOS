@@ -26,7 +26,7 @@ YanOS 已具备从 RV32IM 指令执行、YanFS v1/v2、终端笔记编辑检索�
 ### R1：镜像只读解析、知识体系聚合与受锁真机终端执行核心（`web/server/core.py`）
 
 1. **只读镜像与旁置资产安全读取**：
-   - 解析 YanFS v1/v2 镜像目录与文本文件（支持最高 4095 文件），计算与 `0036`/`0037` 一致的整库 `source_sha256`（含存在时的 `.assets/img/img.index`）。
+   - 解析 YanFS v1/v2 镜像目录与文本文件（支持最高 4095 文件），计算与 `0036`/`0037` 一致的整库 `source_sha256`（含 YanFS 根目录内存在时的 `img.index`）。
    - 解析单篇文本笔记结构：`@yan-note 1` 头部（`title`、`created`、`modified`、`tags`、`links`）、正文行与 `@block ID` 区间、`[[NAME]]`/`[[NAME#ID]]` 引用及单行 `![[IMG]]` 图片引用（含 `img.index` 登记状态与尺寸/SHA-256 核验；读取图片原字节时必须验证平面文件名合法且大小与 SHA-256 与 `img.index` 一致，否则拒绝）。
 2. **知识体系全息数据聚合**：
    - 聚合全库笔记摘要、标签分类树（每个 `tag` 下关联的笔记列表）、文件级与块级双向引用边、孤立笔记列表（无入链无出链且无 `@kg` 关联的笔记），并在配置了 `--yan-graph` 时合并 `@kg` 显式概念、别名与命题关系边，输出带同次 `source_sha256` 的确定性图结构供前端渲染目录树与几何关系蓝图。
@@ -40,7 +40,7 @@ YanOS 已具备从 RV32IM 指令执行、YanFS v1/v2、终端笔记编辑检索�
 
 1. **双角色鉴权与配置**：
    - 服务接受主人口令（`owner_token`）与协作者口令（`collaborator_token`，不允许为空或与主人口令相同），登录时协作者可登记显示昵称（1–24 字符）；签发带角色身份的访问凭证，常量时间比对口令。
-   - 未认证请求访问 `/api/*`（除 `/api/auth/login` 与 `/api/auth/Config` 公开探针外）一律返回 `401`；协作者调用主人专属审批或特权策略修改接口一律返回 `403`。
+   - 未认证请求访问 `/api/*`（除 `/api/health`、`/api/auth/config`（兼容别名 `/api/auth/Config`）与 `/api/auth/login` 公开入口外）一律返回 `401`；协作者调用主人专属审批或特权策略修改接口一律返回 `403`。
 2. **可配置特权指令策略（`PrivilegePolicy`）**：
    - 将写动作归一为 8 个可独立开关的策略项：
      - **出厂默认开启特权（需主人同意）**：`rm`（删除文件）、`mv`（重命名/移动）、`edit_overwrite`（覆盖已存在文件）、`write_overwrite`（`write` 改写已存在文件）、`meta_modify`（`meta set|tag|link` 修改已存在文件头）；
@@ -87,3 +87,17 @@ YanOS 已具备从 RV32IM 指令执行、YanFS v1/v2、终端笔记编辑检索�
 1. **PR-1（规格锁定 + R1 + R2 后端服务与特权审批引擎）**（若 `R1 + R2` 非测试生产代码控制在 `<= 400` 行内可同批分 commit 交付，超预算则拆为 `R1` PR 与 `R2` PR）：落库 `0012` 与 `0047` → 实现 `web/server/` 核心与 FastAPI 单端口服务 → 编写覆盖 `AC1.1`–`AC2.3` 的端到端测试（驱动真实 `yan_run`、`yanfs_terminal.elf`、`yan_graph` 与 `<image>.lock`）并在 CI 接入验证。
 2. **PR-2（R3 + R4 曜石黑在线终端、行内真图与知识体系全息前端）**（超 `400` 行则按 `R3` 与 `R4` 拆为两个 PR）：构建 `web/ui/` React + TypeScript + Tailwind CSS 前端与单端口静态托管集成，完成前后端联调与内置浏览器实机视觉/交互截图核验。
 3. **PR-3（阶段交付文档收口）**：`0047` 与 `docs/specs/README.md` 状态归口 `Implemented`，同步 `README.md`、`docs/STATUS.md`、`docs/STATUS-history.md`、`docs/mcp-write-tools.md`（`<image>.lock` 第三参与者）与 `docs/knowledge-graph.md`。
+
+
+## VERIFY 执行记录
+
+### R1 + R2 本地实现、回归与独立审查（2026-12-26）
+
+- **源码提交与预算**：纯文档规格锁定提交 `62a1f6f`（基于 `main` `924ca2d`）；代码与测试分两条提交：`0d9899b`（`0047 R1`）与 `c1f7d40`（`0047 R2`）。非测试生产与构建配置毛新增 `395` 行（`<= 400` 行，零分号堆砌；既有 `src/`、`include/`、`os/`、`host/`、`tools/`、`apps/` C17/Guest 代码 `0` 行改动）：
+  - `web/server/core.py`（`233` 行）与 `web/server/__init__.py`（`1` 行）：实现 YanFS v1/v2 只读解析与 `0030` 逐字节一致 `source_sha256`、`@yan-note 1` / `@block` / `[[NAME#ID]]`（含 `![[NAME#ID]]` 回退识别） / `![[IMG]]` / `@kg` 严格对齐解析、`img.index` 与旁置真图魔数及 SHA-256 核验、知识体系全息数据与孤立笔记聚合、以及遵守 `<realpath(image)>.lock`（只读快照持 `LOCK_SH | LOCK_NB`、写事务持 `LOCK_EX | LOCK_NB` + 同目录临时副本 `fsync` + `os.replace`）的短会话真机 `yan_run` 命令执行、整文件笔记保存与受控图片导入。
+  - `web/server/app.py`（`149` 行）：实现主客双角色常量时间口令与签名会话鉴权、公开配置探针 `/api/auth/config`（兼容 `/api/auth/Config`）、8 项可动态调整的特权指令策略（持久化于 `0o600` 原子写入的 `<realpath(image)>.web-state.json`）、协作者特权动作沙盒预检（失败不入队）与统一行级 `diff` 待审批队列、主人 `approve` 锁内 `pre_files` 防冲突落盘 / `reject` 驳回，以及单端口静态前端托管入口。
+  - `CMakeLists.txt`（`+11` 行）与 `.github/workflows/build.yml`（`+1/-1` 行）：在 Linux CI 的 `$deps/mcp-venv` 安装 `fastapi==0.115.12` 并注册 CTest `web_terminal_service`（零跳过）。
+- **本机实测计数与耗时（冻结代码树 `c1f7d4024e52d441dfb7d2f4db11e4453217d7ab`）**：
+  - Linux/WSL Release 全配置（开启 `YAN_BUILD_TOOLS`、`YAN_BUILD_SEMANTIC`、`YAN_ENABLE_MUTATION_TESTS`、`YAN_MCP_SDK_PYTHON`，总注册 `215` 项 = 默认 `197` 项 + 实际变异 `18` 组）：`ctest -R "^(web_terminal_service|yan_run_lock|docs_structure|docs_structure_controls|readme_constraints|mcp_write_docs)$"` **6/6 通过（0 跳过，总耗时 `2.57 s`，其中 `web_terminal_service` `1.39 s` 覆盖全部 `AC1.1`、`AC1.2`、`AC2.1`、`AC2.2`、`AC2.3` 正负例；实测日志 `build/20261226-0047-r1/wsl-targeted-ctest.log`）**。
+  - Windows 原生 MSVC 19.44（Debug）：总注册保持 **`94` 项**，文档结构与约束门禁 **4/4 通过（0 跳过，总耗时 `1.62 s`；实测日志 `build/20261226-0047-r1/win-targeted-ctest.log`）**。
+- **独立审查轮次**：按项目所有者指令由内置独立只读审查子 Agent（会话 `492f34ca`）完成 2 轮审查：R1 确认 YanFS 目录槽与 `source_sha256` 一致性无误，检出 `B1`–`B6`（只读命令与预检共享锁 `LOCK_SH | LOCK_NB`、纯 ASCII `0x20` 分词与末行 `OK ` 回执判据、`_parse_note` 禁用 `splitlines()` 对齐 `\u2028` 与头/块/`@kg` 边界、公开探针与第 8 项 `image_import` 特权闭环、`ERR_HTTP` 完整映射、登录昵称控制字符拦截与 `.web-state.json` `0o600` 权限）；逐项补充负控复现 `:FAIL:/AssertionError` 并修复后，同一会话 R2 复核 **PASS（0 阻塞项）**。R1 非阻塞建议 `N1`–`N4` 随本 PR 创建 `follow-up` Issue 追踪。证据目录：`build/20261226-0047-r1/`。远端精确 head 三平台 CI 待发布后核验。
