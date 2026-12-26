@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "knowledge_graph.h"
 #include "mcp_image.h"
+#include "mcp_term_search.h"
 #include "mcp_note.h"
 #include "mcp_worker.h"
 #include <errno.h>
@@ -39,7 +40,7 @@ static bool seconds(const char *s,unsigned *out)
  * it deliberately takes no value and no bit in the required-argument bitmap,
  * so --disk-image alone still selects the single image served (0035-R11). */
 static bool options(int argc,char **argv,YanMcpOptions *o,bool *allow_write,
-                    bool *allow_meta,bool *allow_graph,bool *allow_image)
+                    bool *allow_meta,bool *allow_graph,bool *allow_image,bool *allow_term_search)
 {
     memset(o,0,sizeof *o); o->startup=o->request=120; unsigned seen=0;
     for (int i=1;i<argc;) {
@@ -65,6 +66,10 @@ static bool options(int argc,char **argv,YanMcpOptions *o,bool *allow_write,
         if (!strcmp(argv[i],"--allow-image")) {
             if (*allow_image) return false;
             *allow_image=true; ++i; continue;
+        }
+        if (!strcmp(argv[i],"--allow-term-search")) {
+            if (*allow_term_search) return false;
+            *allow_term_search=true; ++i; continue;
         }
         if (i+1>=argc) return false;
         unsigned bit; const char **p=NULL;
@@ -117,7 +122,8 @@ static bool enqueue(Server *s,const YanMcpRequest *request,const char *payload,s
         if (request->kind==YAN_MCP_BLOCK_LIST || request->kind==YAN_MCP_BLOCK_READ ||
             request->kind==YAN_MCP_BLOCK_REFS || request->kind==YAN_MCP_BLOCK_BACKLINKS ||
             request->kind==YAN_MCP_GRAPH_LIST || request->kind==YAN_MCP_GRAPH_QUERY ||
-            request->kind==YAN_MCP_IMAGE_LIST || request->kind==YAN_MCP_IMAGE_READ)
+            request->kind==YAN_MCP_IMAGE_LIST || request->kind==YAN_MCP_IMAGE_READ ||
+            request->kind==YAN_MCP_TERM_SEARCH)
             data=yan_mcp_reply(request,NULL,0,fallback,&length,NULL);
     }
     if (!data || length>YAN_MCP_QUEUE_MAX-s->queued) { free(data); return false; }
@@ -202,6 +208,8 @@ static void child(const YanMcpOptions *o,const YanMcpRequest *request,int result
             result.result=(uint32_t)YAN_KG_LIMIT;
         else if (result.domain==YAN_MCP_DOMAIN_IMAGE)
             result.result=(uint32_t)YAN_IMAGE_ASSET_IO;
+        else if (result.domain==YAN_MCP_DOMAIN_TERM_SEARCH)
+            result.result=(uint32_t)YAN_MCP_TERM_SEARCH_LIMIT;
         else result.result=(uint32_t)YAN_SEMANTIC_IO;
     }
     YanMcpWorkerHeader header={(uint32_t)result.domain,result.result,(uint32_t)length};
@@ -373,7 +381,8 @@ static bool handle(Server *s,const char *line,size_t length)
         request.kind==YAN_MCP_BLOCK_LIST || request.kind==YAN_MCP_BLOCK_READ ||
         request.kind==YAN_MCP_BLOCK_REFS || request.kind==YAN_MCP_BLOCK_BACKLINKS ||
         request.kind==YAN_MCP_GRAPH_LIST || request.kind==YAN_MCP_GRAPH_QUERY ||
-        request.kind==YAN_MCP_IMAGE_LIST || request.kind==YAN_MCP_IMAGE_READ) {
+        request.kind==YAN_MCP_IMAGE_LIST || request.kind==YAN_MCP_IMAGE_READ ||
+        request.kind==YAN_MCP_TERM_SEARCH) {
         if (s->task.active) return enqueue(s,&request,NULL,0,"BUSY",false);
         if (!start_task(s,&request)) return enqueue(s,&request,NULL,0,"IO",false);
         return true;
@@ -422,12 +431,13 @@ int main(int argc,char **argv)
 {
     Server *s=calloc(1,sizeof *s);
     if (!s) { fputs("ERROR IO\n",stderr); return 5; }
-    bool allow_write=false, allow_meta=false, allow_graph=false, allow_image=false;
-    if (!options(argc,argv,&s->options,&allow_write,&allow_meta,&allow_graph,&allow_image)) { free(s); fputs("ERROR USAGE\n",stderr); return 2; }
+    bool allow_write=false, allow_meta=false, allow_graph=false, allow_image=false, allow_term_search=false;
+    if (!options(argc,argv,&s->options,&allow_write,&allow_meta,&allow_graph,&allow_image,&allow_term_search)) { free(s); fputs("ERROR USAGE\n",stderr); return 2; }
     s->session.allow_write=allow_write;
     s->session.allow_meta=allow_meta;
     s->session.allow_graph=allow_graph;
     s->session.allow_image=allow_image;
+    s->session.allow_term_search=allow_term_search;
     struct sigaction action={0}; action.sa_handler=interrupt; sigemptyset(&action.sa_mask);
     bool ready=sigaction(SIGINT,&action,NULL)==0 && sigaction(SIGTERM,&action,NULL)==0;
     /* The harness may ignore child exits or block control signals. Own our

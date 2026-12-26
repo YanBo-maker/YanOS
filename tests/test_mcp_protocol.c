@@ -1,5 +1,6 @@
 #include "mcp_graph.h"
 #include "mcp_image.h"
+#include "mcp_term_search.h"
 #include "mcp_protocol.h"
 #include "mcp_worker.h"
 #include "semantic_sha256.h"
@@ -1002,6 +1003,121 @@ static void test_image_read_reply_base64_and_limits(void)
         yyjson_get_str(yyjson_obj_get(yyjson_arr_get(yyjson_obj_get(er, "content"), 0), "text")));
     yyjson_doc_free(edoc); free(out);
 }
+static void test_term_search_tools_gating_and_all_32_combinations(void)
+{
+    static const char *const base16[16] = {
+        "3bbd05c5c7e5adfef17122dbf46a10b2704ee960c8cddf6a163a176c72bab4a2",
+        "06064af069202df525140bcde8eeed540b20a70219fbac1cd17aadecef39e53e",
+        "ba3ad734782509b9ab5a276f154e24e0d2172ae7365a59c14f19e074a58b2830",
+        "cff29342bba39087a8cf875c6890866720e21e60ae640c6c4d1eba94899a90fa",
+        "49bb0195dffcf0c0f885cbdd6e7c0286ad37f919506e35815ae0aa34c5f5ab5a",
+        "301387e0d9a808d0495790507d58648f781168a80e4fb6705b7b404b5ea1dcfc",
+        "ad0d42ac43a8cc7e757aada12d7deecd5b243f06b51c8984536b3685604296a7",
+        "938879dd7820f38e6efab3bf3a2d2cbfa493b28abbb6c83e488dc016bcb3c92d",
+        "36a00dd1fe8ba45fcd31b4a351f34f93250e00a81192024c8c24b5d866b14346",
+        "39b1132a1e92fbcc47b3929d010722bc9f8d428c8d8ea8dfda6f9f98fcee998a",
+        "78b0f9057672b78c61b9c3d1f7ce5ce8f16a5edfcbf8f33aa7b4c432ce293882",
+        "b40731194db81ff6b830cc29025cb3d7dad890d07cf486d67eed828d0bc1d7a0",
+        "6c229178887a9ab99629292dd63ecc138a19b4d4c79ac91deeefb8c60ea3d7c4",
+        "ebeae638cb2814264586b07ab16ba079698efc0382b46af52c48af4bd3c8e98f",
+        "0d074d88c1f46551bc08d1ec618f0c0e68a5de03811e1577f7355fe1fe5e804d",
+        "f737a77fa60d0e6ad920a4df61c9d4f523bf734d35d540b1cc097c6ae2dda06b"
+    };
+    char *off_json[16] = {0};
+    for (unsigned mask = 0; mask < 32u; ++mask) {
+        memset(&session, 0, sizeof session);
+        session.allow_meta = (mask & 1u) != 0u;
+        session.allow_write = (mask & 2u) != 0u;
+        session.allow_graph = (mask & 4u) != 0u;
+        session.allow_image = (mask & 8u) != 0u;
+        session.allow_term_search = (mask & 16u) != 0u;
+        modern("tools/list", "");
+        TEST_ASSERT_EQUAL_INT(YAN_MCP_LIST, request.kind);
+        size_t len = 0; char *reply = yan_mcp_reply(&request, NULL, 0, NULL, &len, NULL);
+        TEST_ASSERT_NOT_NULL(reply);
+        if (!session.allow_term_search) {
+            size_t tlen = 0; char sha[65];
+            const char *ts = extract_tools_slice(reply, &tlen);
+            sha256_hex_slice(ts, tlen, sha);
+            TEST_ASSERT_EQUAL_STRING(base16[mask], sha);
+            off_json[mask] = reply;
+            modern("tools/call", ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"irq\"}");
+            TEST_ASSERT_EQUAL_INT_MESSAGE(-32602, request.error, "mcp_term_search_gate");
+        } else {
+            size_t btlen = 0, ctlen = 0;
+            const char *bs = extract_tools_slice(off_json[mask & 15u], &btlen);
+            const char *cs = extract_tools_slice(reply, &ctlen);
+            TEST_ASSERT_TRUE(ctlen > btlen);
+            TEST_ASSERT_EQUAL_INT(0, memcmp(bs, cs, btlen - 1u));
+            TEST_ASSERT_EQUAL_CHAR(',', cs[btlen - 1u]);
+            yyjson_doc *doc = yyjson_read(reply, len, 0); TEST_ASSERT_NOT_NULL(doc);
+            yyjson_val *res = yyjson_obj_get(yyjson_doc_get_root(doc), "result");
+            yyjson_val *tools = yyjson_obj_get(res, "tools");
+            size_t n = yyjson_arr_size(tools);
+            TEST_ASSERT_EQUAL_STRING("yanos_term_search",
+                yyjson_get_str(yyjson_obj_get(yyjson_arr_get(tools, n - 1u), "name")));
+            TEST_ASSERT_EQUAL_STRING("0035", yyjson_get_str(yyjson_obj_get(
+                yyjson_obj_get(yyjson_obj_get(res, "_meta"), "io.modelcontextprotocol/serverInfo"), "version")));
+            yyjson_doc_free(doc); free(reply);
+        }
+    }
+    for (unsigned i = 0; i < 16u; ++i) free(off_json[i]);
+}
+static void test_term_search_arguments_and_domain_6(void)
+{
+    memset(&session, 0, sizeof session);
+    session.allow_term_search = true;
+    modern("tools/call", ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"tag:os irq\",\"tags\":[\"riscv\",\"os\"]}");
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_TERM_SEARCH, request.kind);
+    TEST_ASSERT_EQUAL_UINT16(2, request.tag_count);
+    TEST_ASSERT_EQUAL_MEMORY("riscv", request.tag[0], 5);
+    TEST_ASSERT_EQUAL_MEMORY("os", request.tag[1], 2);
+    TEST_ASSERT_EQUAL_STRING("tag:os irq", request.query);
+
+    modern("tools/call", ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"\\\"tag:os irq\\\"\",\"tags\":[\"x\"]}");
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_TERM_SEARCH, request.kind);
+    TEST_ASSERT_EQUAL_UINT16(1, request.tag_count);
+
+    modern("tools/call", ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"irq\",\"tags\":[\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\",\"d\"]}");
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_TERM_SEARCH, request.kind);
+    TEST_ASSERT_EQUAL_UINT16(1, request.tag_count);
+
+    modern("tools/call", ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"tag:os\"}");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(YAN_MCP_TOOL_ERROR, request.kind, "mcp_term_search_tag_only");
+    const char *bad[] = {
+        ",\"name\":\"yanos_term_search\"",
+        ",\"name\":\"yanos_term_search\",\"arguments\":{}",
+        ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"irq\",\"extra\":1}",
+        ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"irq\",\"_meta\":{}}",
+        ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"irq\",\"_meta\":123}",
+        ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"-irq\"}",
+        ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"irq\",\"tags\":[\"a\\tb\"]}",
+        ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"irq\",\"tags\":123}",
+        ",\"name\":\"yanos_term_search\",\"arguments\":{\"query\":\"irq\",\"expected_source\":\"ZZ\"}"
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; ++i) {
+        modern("tools/call", bad[i]);
+        TEST_ASSERT_EQUAL_INT(YAN_MCP_TOOL_ERROR, request.kind);
+    }
+
+    YanMcpWorkerHeader h = {YAN_MCP_DOMAIN_TERM_SEARCH, YAN_MCP_TERM_SEARCH_OK, 1u};
+    TEST_ASSERT_EQUAL_INT(6, YAN_MCP_DOMAIN_TERM_SEARCH);
+    TEST_ASSERT_TRUE(yan_mcp_worker_frame_valid(&h, sizeof h + 1u));
+    TEST_ASSERT_NULL(yan_mcp_worker_token(&h));
+    h.length = 0u;
+    const char *tokens[] = {"INVALID","BUSY","STALE","NOT_FOUND","METADATA","CORRUPT","UNSUPPORTED","LIMIT","IO"};
+    for (uint32_t code = 1u; code <= YAN_MCP_TERM_SEARCH_IO; ++code) {
+        h.result = code;
+        TEST_ASSERT_TRUE(yan_mcp_worker_frame_valid(&h, sizeof h));
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(tokens[code - 1u], yan_mcp_worker_token(&h), "mcp_term_search_token_map");
+    }
+    h.result = YAN_MCP_TERM_SEARCH_IO + 1u;
+    TEST_ASSERT_FALSE(yan_mcp_worker_frame_valid(&h, sizeof h));
+    h.domain = 2u; h.result = 0u; h.length = 1u;
+    TEST_ASSERT_FALSE(yan_mcp_worker_frame_valid(&h, sizeof h + 1u));
+    h.domain = YAN_MCP_DOMAIN_TERM_SEARCH; h.length = YAN_MCP_OUTPUT_MAX + 1u;
+    TEST_ASSERT_FALSE(yan_mcp_worker_frame_valid(&h, sizeof h + h.length));
+}
 int main(void)
 {
     UNITY_BEGIN();
@@ -1030,5 +1146,7 @@ int main(void)
     RUN_TEST(test_image_argument_parsing);
     RUN_TEST(test_image_domain_frame_and_tokens);
     RUN_TEST(test_image_read_reply_base64_and_limits);
+    RUN_TEST(test_term_search_tools_gating_and_all_32_combinations);
+    RUN_TEST(test_term_search_arguments_and_domain_6);
     return UNITY_END();
 }

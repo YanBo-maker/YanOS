@@ -25,6 +25,7 @@
 #define _GNU_SOURCE 1
 #define _POSIX_C_SOURCE 200809L
 #include "knowledge_graph_query.h"
+#include "mcp_term_search.h"
 #include "mcp_worker.h"
 #include "semantic_posix.h"
 #include "semantic_llama.h"
@@ -41,6 +42,9 @@
 #include <unistd.h>
 YanSemanticResult __real_yan_semantic_posix_cleanup(YanSemanticPosix *);
 YanKgResult __real_yan_kg_query_json(const YanKgQueryOptions *,char **,size_t *);
+YanMcpTermSearchResult __real_yan_mcp_term_search_execute(const char *,const uint8_t *,
+    uint32_t,const uint8_t (*)[64],const uint16_t *,uint32_t,const uint8_t *,
+    const volatile sig_atomic_t *,char **,size_t *);
 YanSemanticResult __real_yan_semantic_llama_stop(void *);
 void *__real_calloc(size_t,size_t);
 ssize_t __real_write(int,const void *,size_t);
@@ -161,6 +165,25 @@ YanKgResult __wrap_yan_kg_query_json(const YanKgQueryOptions *options,char **pay
         }
     }
     return __real_yan_kg_query_json(options,payload,length);
+}
+YanMcpTermSearchResult __wrap_yan_mcp_term_search_execute(const char *image,
+    const uint8_t *query,uint32_t query_len,const uint8_t (*tags)[64],
+    const uint16_t *tag_lens,uint32_t tag_count,const uint8_t *expected_source,
+    const volatile sig_atomic_t *cancel,char **payload,size_t *length)
+{
+    if (getpid()!=parent_pid) {
+        const char *hold=getenv("YAN_MCP_TEST_TERM_HOLD");
+        if (hold) {
+            observer_append("term-hold %ld\n",(long)getpid());
+            struct timespec pause={0,5*1000*1000};
+            for (unsigned i=0;i<3000;++i) {
+                if (access(hold,F_OK)==0 || (cancel && *cancel)) break;
+                (void)nanosleep(&pause,NULL);
+            }
+        }
+    }
+    return __real_yan_mcp_term_search_execute(image,query,query_len,tags,tag_lens,
+        tag_count,expected_source,cancel,payload,length);
 }
 static bool raw_write(int fd,const void *p,size_t n)
 {
