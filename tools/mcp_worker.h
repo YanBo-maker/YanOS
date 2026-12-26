@@ -7,6 +7,7 @@
 typedef struct {
     const char *image,*index,*model,*runner;
     unsigned startup,request;
+    const char *import_dir;
 } YanMcpOptions;
 /* Private fork pipe, never an external wire format; same host and executable.
  * Domain + result code + bounded complete JSON, followed by EOF and a normal
@@ -20,7 +21,8 @@ typedef struct {
  * so reusing it would silently disable both guards. The graph domain carries
  * the 0044 YanKgResult vocabulary, mapped explicitly in its own branch. */
 typedef enum { YAN_MCP_DOMAIN_SEMANTIC = 0, YAN_MCP_DOMAIN_BLOCK = 1,
-               YAN_MCP_DOMAIN_META = 3, YAN_MCP_DOMAIN_GRAPH = 4 } YanMcpDomain;
+               YAN_MCP_DOMAIN_META = 3, YAN_MCP_DOMAIN_GRAPH = 4,
+               YAN_MCP_DOMAIN_IMAGE = 5 } YanMcpDomain;
 typedef struct { uint32_t domain,result,length; } YanMcpWorkerHeader;
 typedef struct { YanMcpDomain domain; uint32_t result; } YanMcpWorkerResult;
 YanMcpWorkerResult yan_mcp_execute(const YanMcpOptions *,const YanMcpRequest *,

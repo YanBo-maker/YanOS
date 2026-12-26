@@ -31,6 +31,10 @@ REQUIRED = (
     'tools/mcp_graph.c', 'tools/mcp_graph.h',
     'host/knowledge_graph_query.c', 'host/knowledge_graph_query.h',
     'host/knowledge_graph.c', 'host/knowledge_graph.h',
+    'tools/mcp_image.c', 'tools/mcp_image.h',
+    'host/image_assets.c', 'host/image_assets.h', 'host/note_write.h',
+    'os/note_images_format.c', 'os/note_images_format.h',
+    'tests/mcp_image_checks.py',
     'tests/test_mcp_protocol.c', 'tests/test_block_query.c',
     'tests/test_mcp_block_worker.c', 'tests/block_query_probe.c',
     'tests/block_page_oracle.py', 'tests/mcp_fault_checks.py', 'tests/mcp_checks.py',
@@ -57,7 +61,8 @@ BUILD_REQUIRED = (
     # native protocol/worker relink fails on yan_mcp_graph_*, so they are
     # required inputs rather than optional extras.
     'libyan_mcp_graph.a', 'libyan_knowledge_graph_query.a',
-    'libyan_knowledge_graph.a')
+    'libyan_knowledge_graph.a',
+    'libyan_mcp_image.a', 'libyan_image_assets.a', 'libyan_images_format.a')
 SUITE_INPUTS = {
     'mcp_protocol': ('tools/mcp_protocol.c', 'host/semantic_text.c',
                      'host/semantic_sha256.c', 'tools/mcp_worker.c'),
@@ -147,6 +152,33 @@ MUTATIONS = (
      'if (encoded_length>YAN_MCP_OUTPUT_MAX)',
      'if (encoded_length>=YAN_MCP_OUTPUT_MAX)',
      'mcp_protocol', 'test_reply_exact_wire_boundary', 'block_response_limit'),
+    ('image-allow-gate', 'tools/mcp_protocol.c',
+     'bool img_list=r->allow_image && string_is(name,"yanos_image_list");',
+     'bool img_list=string_is(name,"yanos_image_list");',
+     'mcp_protocol', 'test_image_tools_gating_and_all_16_combinations', 'mcp_image_gate_list'),
+    ('image-list-offset-expected', 'tools/mcp_protocol.c',
+     'return !(r->has_offset && r->offset>0 && !r->has_expected_source);',
+     'return true;',
+     'mcp_protocol', 'test_image_argument_parsing', 'mcp_image_list_offset_requires_expected'),
+    ('image-import-expected', 'tools/mcp_protocol.c',
+     'if (exp) { if (!expected_value(exp,r->expected_source)) return false; r->has_expected_source=true; }\n'
+     '    return r->dry_run || r->has_expected_source;',
+     'if (exp) { if (!expected_value(exp,r->expected_source)) return false; r->has_expected_source=true; }\n'
+     '    return true;',
+     'mcp_protocol', 'test_image_argument_parsing', 'mcp_image_import_requires_expected'),
+    ('image-domain-limit', 'tools/mcp_worker.c',
+     'size_t max_len=header && header->domain==YAN_MCP_DOMAIN_IMAGE\n'
+     '        ? YAN_MCP_IMAGE_OUTPUT_MAX : YAN_MCP_OUTPUT_MAX;',
+     'size_t max_len=YAN_MCP_IMAGE_OUTPUT_MAX;',
+     'mcp_protocol', 'test_image_domain_frame_and_tokens', 'mcp_non_image_domain_1mib_cap'),
+    ('image-token-map', 'tools/mcp_worker.c',
+     'return yan_image_asset_result_name((YanImageAssetResult)header->result);',
+     'return "IO";',
+     'mcp_protocol', 'test_image_domain_frame_and_tokens', 'mcp_image_error_token_map'),
+    ('image-read-reply-limit', 'tools/mcp_protocol.c',
+     'if (encoded_length>YAN_MCP_IMAGE_OUTPUT_MAX)',
+     'if (encoded_length>YAN_MCP_OUTPUT_MAX)',
+     'mcp_protocol', 'test_image_read_reply_base64_and_limits', 'mcp_image_read_full_1mib_ok'),
 )
 
 
@@ -223,7 +255,8 @@ def main():
             # single left-to-right pass resolves every symbol.
             native_libs = [args.build/n for n in (
                 'libyan_mcp_graph.a', 'libyan_knowledge_graph_query.a',
-                'libyan_knowledge_graph.a',
+                'libyan_knowledge_graph.a', 'libyan_mcp_image.a',
+                'libyan_image_assets.a', 'libyan_images_format.a',
                 'libyan_block_query.a', 'libyan_semantic_llama.a',
                 'libyan_semantic_json.a')]
             native_libs += [args.yyjson_lib, unity,

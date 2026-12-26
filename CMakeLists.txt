@@ -388,11 +388,15 @@ if(YAN_BUILD_SEMANTIC)
     target_include_directories(yan_mcp_graph PUBLIC tools)
     target_link_libraries(yan_mcp_graph PUBLIC yan_knowledge_graph_query)
     target_compile_options(yan_mcp_graph PRIVATE ${YAN_WARNINGS})
+    add_library(yan_mcp_image STATIC tools/mcp_image.c)
+    target_include_directories(yan_mcp_image PUBLIC tools)
+    target_link_libraries(yan_mcp_image PUBLIC yan_image_assets PRIVATE yyjson::yyjson)
+    target_compile_options(yan_mcp_image PRIVATE ${YAN_WARNINGS})
     add_library(yan_mcp_protocol STATIC tools/mcp_protocol.c)
     target_include_directories(yan_mcp_protocol PUBLIC tools)
     target_link_libraries(yan_mcp_protocol PUBLIC yan_semantic_text yan_blocks_format
                           yan_note_format yan_mcp_note yan_mcp_meta yan_mcp_graph
-                          yyjson::yyjson)
+                          yan_mcp_image yyjson::yyjson)
     target_compile_options(yan_mcp_protocol PRIVATE ${YAN_WARNINGS})
     add_executable(yan_mcp tools/yan_mcp.c tools/mcp_worker.c)
     target_link_libraries(yan_mcp PRIVATE yan_mcp_protocol yan_semantic_posix yan_block_query
@@ -546,6 +550,29 @@ if(BUILD_TESTING)
                 --cli $<TARGET_FILE:yan_graph>)
             set_tests_properties(mcp_graph PROPERTIES TIMEOUT 300
                 LABELS "0045-R2-AC1;0045-R2-AC2;0045-R2-AC3")
+            if(TARGET yan_mkfs AND TARGET yan_run)
+                set(_mcp_image_guest_args)
+                if(TARGET yanfs_terminal)
+                    list(APPEND _mcp_image_guest_args --guest "${YAN_TERMINAL_ELF}")
+                endif()
+                add_test(NAME mcp_image COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_image_checks.py"
+                    --server $<TARGET_FILE:yan_mcp>
+                    --fault $<TARGET_FILE:mcp_fault_probe>
+                    --mkfs $<TARGET_FILE:yan_mkfs>
+                    --run $<TARGET_FILE:yan_run>
+                    ${_mcp_image_guest_args})
+                set_tests_properties(mcp_image PROPERTIES TIMEOUT 300
+                    LABELS "0037-R4-AC1;0037-R4-AC2")
+            endif()
+            if(YAN_MCP_SDK_PYTHON AND TARGET yan_mkfs AND TARGET yan_run AND TARGET yanfs_terminal)
+                add_test(NAME mcp_image_sdk COMMAND "${_mcp_sdk_python}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_image_sdk_check.py"
+                    $<TARGET_FILE:yan_mcp> $<TARGET_FILE:yan_mkfs>
+                    $<TARGET_FILE:yan_run> "${YAN_TERMINAL_ELF}")
+                set_tests_properties(mcp_image_sdk PROPERTIES TIMEOUT 300
+                    LABELS "0037-R4-AC2")
+            endif()
             set_tests_properties(mcp_faults PROPERTIES TIMEOUT 120)
             add_test(NAME mcp_mutation_gate COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mcp_mutation_gate.py")
