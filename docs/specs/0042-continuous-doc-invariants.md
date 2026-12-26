@@ -1,7 +1,7 @@
 # 0042：持续文档结构检查
 
 - **意图**：让 STATUS 超出字节预算、只新增规格却漏登记索引时，默认测试能够发现。依据：[0006 决策](../decisions/0006-continuous-doc-invariants.md)。
-- **状态**：Implemented（2026-11-02，本机实现与定向验收完成；完整远端结果与合入记录由阶段PR提供）。
+- **状态**：Implemented
 - **supersedes**：无整份替代。承接 [0034 AC6.1、AC9.6](0034-ci-guest-tests-and-status-archive.md)，为这两项定义后续持久化检查；0034 的一次性脚本、不改 tests/CMake 的 non-goals 仍保留为原阶段边界，不适用于本规格新增的模块。其他历史交付、链接范围与流程条款不变。
 - **成功标准**：只把 STATUS 增至预算以上或只增规格不补索引时，默认检查失败；合法占位行和字节边界通过；无本地输入不能伪成功；默认执行一次，不追加产品重跑。
 
@@ -45,3 +45,4 @@
 - 证据位于本阶段工作树 `build/issue177/`：`red.log`、`fixes-controls.log`、`fixes-current.log`、`linux-registration.json`、`linux-targeted.log`、`windows-registration.json`、`windows-targeted.log`、`root-controls-verified.json`及三份控制日志。
 - 独立只读dsh两轮：R1核源码、AC、文档与实际证据，8个读取分片加1次报告，无截断；R2仅核最终文档事实收口及冻结身份，报告分别为`dsh-r1-review.md`和`dsh-r2-review.md`。审核范围与实际读取限制见报告。
 - 本节记录本机冻结验收，不等于完整默认CI；远端注册、通过、耗时与原始artifact由阶段PR中绑定的精确提交提供，不把本地控制计作远端或实际变异。
+- 2026-12-26 归口补记：本规格已随 [PR #186](https://github.com/YanBo-maker/YanOS/pull/186)（`fac6215`）经远端三平台默认 CI 验证合入 `main`（保留上文 2026-11-02 历史冻结记录不变）。

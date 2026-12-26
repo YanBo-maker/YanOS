@@ -53,7 +53,7 @@ build/yanfs/yan_mkfs --image new.img --blocks 64
 build/yanfs/yan_run --image guest.elf --disk-image new.img
 ```
 
-Linux/WSL 上，`yan_run --disk-image FILE` 在打开镜像前获取 `<realpath(FILE)>.lock` 排他锁并持有到进程退出；锁冲突时以退出码 5 拒绝启动，不要删除锁文件。Windows 原生 `yan_run` 未接入该旁锁。锁规则见[镜像旁锁说明](docs/mcp-write-tools.md#imagelock)。Filesystem C 接口见 [os/yanfs.h](os/yanfs.h) 与 [os/yanfs_block.h](os/yanfs_block.h)。
+Linux/WSL 上，`yan_run --disk-image FILE` 与写入口共用 `<realpath(FILE)>.lock` 排他互斥（冲突退 5，Windows 未实现），规则见[镜像旁锁说明](docs/mcp-write-tools.md#imagelock)。Filesystem C 接口见 [os/yanfs.h](os/yanfs.h) 与 [os/yanfs_block.h](os/yanfs_block.h)。
 
 安装 RISC-V 交叉编译器后，可构建生产终端应用并通过启动器交互（`BUILD_TESTING=OFF` 亦可构建）：
 
@@ -109,7 +109,7 @@ build/graph/yan_graph --disk-image notes.img list
 build/graph/yan_graph --disk-image notes.img query square
 ```
 
-笔记内容按项目所有者声明视为已理解知识；无图记录只表示未显式声明，不等于用户不懂。语法、字段与 MCP 查询方式见 [概念与命题图说明](docs/knowledge-graph.md)、[0044](docs/specs/0044-evidence-knowledge-graph.md) 与 [0045](docs/specs/0045-graph-mcp-tools.md)。
+语法、解释边界、字段与 MCP 查询方式见 [概念与命题图说明](docs/knowledge-graph.md)、[0044](docs/specs/0044-evidence-knowledge-graph.md) 与 [0045](docs/specs/0045-graph-mcp-tools.md)。
 
 ### Agent 与 MCP 接入
 
@@ -160,20 +160,7 @@ asyncio.run(main())
 
 ### 写入笔记
 
-`--allow-write` 默认关闭，不带参数值；关闭时调用写工具名返回 JSON-RPC `-32602`。每个 `yan_mcp` 进程只服务一个 `--disk-image`，普通笔记库与学习笔记库分属两个镜像、各起一个进程（指向同一真实路径时共用同一把 `<realpath(镜像)>.lock` 旁锁）：
-
-```sh
-build/semantic/yan_mcp --allow-write \
-  --disk-image /absolute/path/notes.img \
-  --index /absolute/path/notes.index \
-  --model /absolute/path/embedding.gguf \
-  --runner /absolute/path/llama-server
-build/semantic/yan_mcp --allow-write \
-  --disk-image /absolute/path/learning.img \
-  --index /absolute/path/learning.index \
-  --model /absolute/path/embedding.gguf \
-  --runner /absolute/path/llama-server
-```
+`--allow-write` 默认关闭，不带参数值；关闭时调用写工具名返回 JSON-RPC `-32602`。每个 `yan_mcp` 进程只服务一个 `--disk-image`，普通笔记库与学习笔记库分属两个镜像、各起一个进程（指向同一真实路径时共用 `<realpath(镜像)>.lock` 旁锁；双进程启动示例见 [两个镜像各起一个进程](docs/mcp-write-tools.md#两个镜像各起一个进程)）。
 
 写入采用整份镜像临时副本 `fsync` 后 `rename` 的原子替换，单次最多 16384 字节。调用方先设 `dry_run: true` 预览（获取共享锁），取得当前整库身份 `source_sha256`、将写入的 `text` 和行差异 `diff`。Agent 可以出题、核对、写 `log` 和 `unknown`，把条目移入 `known` 必须在同一会话里得到闫博明确确认。提交前，把预览的 `text` 和 `diff` 展示给闫博，在同一会话里得到明确确认后，才用同一 name、同一 text、预览返回的身份提交。学习与理解程度仍由项目所有者判断。
 

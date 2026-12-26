@@ -64,7 +64,7 @@ Agent应根据具体命题和原文条件解释，不能因为两个概念都出
 
 ## 通过MCP查询
 
-[0045](specs/0045-graph-mcp-tools.md)在现有`yan_mcp`启动参数中增加`--allow-graph`。默认工具列表保持；启用后追加`yanos_graph_list`和`yanos_graph_query`，与元数据、写工具开关各自独立。沿[接入说明](dsh-mcp-quickstart.md)配置服务，在其args末尾加此开关即可，重启后让客户端重新发现工具。
+[0045](specs/0045-graph-mcp-tools.md)在现有`yan_mcp`启动参数中增加`--allow-graph`。默认工具列表保持；启用后追加`yanos_graph_list`和`yanos_graph_query`，与元数据、写工具、图片及词项检索开关各自独立（全部开关顺序见[README](../README.md#agent-与-mcp-接入)）。沿[接入说明](dsh-mcp-quickstart.md)配置服务，在其args末尾加此开关即可，重启后让客户端重新发现工具。
 
 ```json
 {"name":"yanos_graph_list","arguments":{}}
@@ -76,7 +76,7 @@ Agent应根据具体命题和原文条件解释，不能因为两个概念都出
 
 这两行是tools/call的params对象。list可省arguments，query须提供query；两者都可带64位小写十六进制expected_source。未知字段和非法工具参数返回INVALID；通用请求结构错误沿现有MCP协议处理。成功结果的text JSON与structuredContent相同，沿0044的`version:1`和`operation:list/query`解释；其它工具的schema_version按各自规格解释。
 
-图查询返回where后，仍按前述流程把file、block_id与source_sha256交给`yanos_block_read`。调用过程中来源变化报STALE，须重新查询；没有显式概念为NOT_FOUND，不表示用户不懂。图工具只读镜像，不需要embedding、runner或语义索引，也不启动推理进程。启动时原四个绑定路径仍必填；只用图或块工具时，后三项可以不存在，语义搜索仍需它们的真实依赖。
+图查询返回where后，仍按前述流程把file、block_id与source_sha256交给`yanos_block_read`。调用过程中来源变化报STALE，须重新查询；没有显式概念为NOT_FOUND，不表示用户不懂。图工具只读镜像、免推理依赖（四路径必填规则见[README](../README.md#agent-与-mcp-接入)）。
 
 list和query仍按前述上限显示并给出总数，当前没有MCP图分页参数。别名完整返回；图对象或携带双份JSON的MCP响应超过现有1MiB时返回LIMIT，不截断成成功。每次调用重建内存图，不设跨请求缓存；输入镜像应保持离线稳定。
 
