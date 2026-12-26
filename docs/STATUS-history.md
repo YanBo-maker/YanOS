@@ -1049,3 +1049,7 @@ Issue #179 的分层检查范围说明已本地完成：[检查器](../tests/lay
 ## 2026-12-25：启动 0037 阶段前替换的原「当前阶段」
 
 0045只读MCP图工具已随[PR #196](https://github.com/YanBo-maker/YanOS/pull/196)合入main（`69c1706`）：Agent可查询显式概念和命题，并按同次来源身份读取原文。[规格与验收](specs/0045-graph-mcp-tools.md#verify-执行记录)。前端保持预留。
+
+## 2026-12-26：0037 阶段交付前替换的原「当前阶段」
+
+0037（笔记图片）规格已按[决策 0003](decisions/0003-file-limit-and-images.md) 与 [决策 0010](decisions/0010-0037-image-index-and-repair.md) 批准锁定，正在推进 R1/R2 纯格式与 Guest 终端 `images NAME` 实现；详见 [0037](specs/0037-note-images.md)。前端保持预留。
