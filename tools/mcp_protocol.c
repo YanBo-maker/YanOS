@@ -1,6 +1,7 @@
 #include "mcp_protocol.h"
 #include "knowledge_graph.h"
 #include "mcp_graph.h"
+#include "mcp_image.h"
 #include "mcp_meta.h"
 #include "mcp_note.h"
 #include "note_blocks_format.h"
@@ -323,6 +324,39 @@ static bool note_arguments(YanMcpRequest *r,yyjson_val *args)
     }
     return r->dry_run || r->has_expected_source;
 }
+static bool image_name(yyjson_val *v,char out[32])
+{
+    if (!yyjson_is_str(v)) return false;
+    size_t n=yyjson_get_len(v); const char *s=yyjson_get_str(v);
+    if (!n || n>31 || memchr(s,0,n)) return false;
+    memset(out,0,32); memcpy(out,s,n);
+    return yan_image_name_kind((const uint8_t *)out,(uint32_t)n)!=YAN_IMAGE_NONE;
+}
+static bool image_list_arguments(YanMcpRequest *r,yyjson_val *args)
+{
+    if (!fields4(args,"offset","expected_source",NULL,NULL)) return false;
+    yyjson_val *off=yyjson_obj_get(args,"offset"), *exp=yyjson_obj_get(args,"expected_source");
+    if (exp) { if (!expected_value(exp,r->expected_source)) return false; r->has_expected_source=true; }
+    if (off) { if (!offset_value(off,&r->offset) || r->offset>YAN_IMAGE_INDEX_MAX) return false; r->has_offset=true; }
+    return !(r->has_offset && r->offset>0 && !r->has_expected_source);
+}
+static bool image_read_arguments(YanMcpRequest *r,yyjson_val *args)
+{
+    if (!fields4(args,"name","expected_source",NULL,NULL) || !image_name(yyjson_obj_get(args,"name"),r->name)) return false;
+    yyjson_val *exp=yyjson_obj_get(args,"expected_source");
+    if (exp) { if (!expected_value(exp,r->expected_source)) return false; r->has_expected_source=true; }
+    return true;
+}
+static bool image_import_arguments(YanMcpRequest *r,yyjson_val *args)
+{
+    if (!fields4(args,"source_name","name","dry_run","expected_source") ||
+        !business_string(yyjson_obj_get(args,"source_name"),r->source_name,true) ||
+        !image_name(yyjson_obj_get(args,"name"),r->name)) return false;
+    yyjson_val *dry=yyjson_obj_get(args,"dry_run"), *exp=yyjson_obj_get(args,"expected_source");
+    if (dry) { if (!yyjson_is_bool(dry)) return false; r->dry_run=yyjson_get_bool(dry); }
+    if (exp) { if (!expected_value(exp,r->expected_source)) return false; r->has_expected_source=true; }
+    return r->dry_run || r->has_expected_source;
+}
 void yan_mcp_parse(const char *text,size_t length,YanMcpSession *session,
     const YanMcpId *active,YanMcpRequest *r,const yyjson_alc *allocator)
 {
@@ -330,6 +364,7 @@ void yan_mcp_parse(const char *text,size_t length,YanMcpSession *session,
     r->allow_write=session->allow_write;
     r->allow_meta=session->allow_meta;
     r->allow_graph=session->allow_graph;
+    r->allow_image=session->allow_image;
     if (!text || !bounded(text,length)) return;
     yyjson_doc *doc=yyjson_read_opts((char *)text,length,0,allocator,NULL);
     if (!doc) return;
@@ -406,9 +441,12 @@ void yan_mcp_parse(const char *text,size_t length,YanMcpSession *session,
          * not exist. */
         bool graph_list=r->allow_graph && string_is(name,"yanos_graph_list");
         bool graph_query=r->allow_graph && string_is(name,"yanos_graph_query");
+        bool img_list=r->allow_image && string_is(name,"yanos_image_list");
+        bool img_read=r->allow_image && string_is(name,"yanos_image_read");
+        bool img_import=r->allow_image && r->allow_write && string_is(name,"yanos_image_import");
         if (!search && !status && !list && !read && !refs && !backlinks &&
             note==YAN_NOTE_TOOL_NONE && !meta && !meta_list && !graph_list &&
-            !graph_query) goto done;
+            !graph_query && !img_list && !img_read && !img_import) goto done;
         r->kind=YAN_MCP_TOOL_ERROR; r->error=0;
         if (status) { if (!args || yyjson_obj_size(args)==0) r->kind=YAN_MCP_STATUS; }
         else if (search) {
@@ -436,6 +474,15 @@ void yan_mcp_parse(const char *text,size_t length,YanMcpSession *session,
                 if (args && !graph_arguments(r,args,false)) goto done;
                 r->kind=YAN_MCP_GRAPH_LIST;
             }
+        } else if (img_list) {
+            if (args && !image_list_arguments(r,args)) goto done;
+            r->kind=YAN_MCP_IMAGE_LIST;
+        } else if (img_read) {
+            if (!args || !image_read_arguments(r,args)) goto done;
+            r->kind=YAN_MCP_IMAGE_READ;
+        } else if (img_import) {
+            if (!args || !image_import_arguments(r,args)) goto done;
+            r->kind=YAN_MCP_IMAGE_IMPORT;
         } else if (list || refs) {
             if (!args || !block_arguments(r,args,false,false)) goto done;
             r->kind=list ? YAN_MCP_BLOCK_LIST : YAN_MCP_BLOCK_REFS;
@@ -468,7 +515,7 @@ static const char *const tools_json_parts[] = {
     "\"name\":\"yanos_block_backlinks\",\"description\":\"Read-only occurrences of one target address across ASCII-ordered files, first 20 plus total, skipped non-text files and target state.\",\"inputSchema\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"name\",\"block_id\"],\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":31},\"block_id\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":31},\"expected_source\":{\"type\":\"string\",\"pattern\":\"^[0-9a-f]{64}$\"}}},\"outputSchema\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"schema_version\",\"operation\",\"source_sha256\",\"name\",\"block_id\",\"total\",\"shown\",\"skipped\",\"target_state\",\"backlinks\"],\"properties\":{\"schema_version\":{\"const\":1},\"operation\":{\"const\":\"block_backlinks\"},\"source_sha256\":{\"type\":\"string\",\"pattern\":\"^[0-9a-f]{64}$\"},\"name\":{\"type\":\"string\"},\"block_id\":{\"type\":\"string\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"shown\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":20},\"skipped\":{\"type\":\"integer\",\"minimum\":0},\"target_state\":{\"enum\":[\"OK\",\"DANGLING_FILE\",\"DANGLING_BLOCK\"]},\"backlinks\":{\"type\":\"array\",\"maxItems\":20,\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"source\",\"block_id\",\"line\",\"start\",\"end\"],\"properties\":{\"source\":{\"type\":\"string\"},\"block_id\":{\"type\":[\"string\",\"null\"]},\"line\":{\"type\":\"integer\",\"minimum\":0},\"start\":{\"type\":\"integer\",\"minimum\":0},\"end\":{\"type\":\"integer\",\"minimum\":0}}}}}},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}",
 };
 static char *tools_json_join(bool allow_write,bool allow_meta,bool allow_graph,
-                            size_t *length)
+                            bool allow_image,size_t *length)
 {
     unsigned notes=allow_write ? yan_mcp_note_tool_count() : 0;
     /* tools_json_parts is the always-on 0033 six-tool array and must not gain
@@ -488,6 +535,10 @@ static char *tools_json_join(bool allow_write,bool allow_meta,bool allow_graph,
     const char *graph_list=allow_graph ? yan_mcp_graph_list_tool_json() : NULL;
     const char *graph_query=allow_graph ? yan_mcp_graph_query_tool_json() : NULL;
     if (allow_graph && (!graph_list || !graph_query)) { *length=0; return NULL; }
+    const char *img[3]={allow_image ? yan_mcp_image_list_tool_json() : NULL,
+        allow_image ? yan_mcp_image_read_tool_json() : NULL,
+        allow_image && allow_write ? yan_mcp_image_import_tool_json() : NULL};
+    if (allow_image && (!img[0] || !img[1] || (allow_write && !img[2]))) { *length=0; return NULL; }
     size_t total=2;
     for (unsigned i=0;i<sizeof tools_json_parts/sizeof *tools_json_parts;++i)
         total+=strlen(tools_json_parts[i]);
@@ -497,6 +548,7 @@ static char *tools_json_join(bool allow_write,bool allow_meta,bool allow_graph,
         total+=1+strlen(yan_mcp_note_tool_json(i));
     if (graph_list) total+=1+strlen(graph_list);
     if (graph_query) total+=1+strlen(graph_query);
+    for (unsigned i=0;i<3;++i) if (img[i]) total+=1+strlen(img[i]);
     char *text=malloc(total+1);
     if (!text) { *length=0; return NULL; }
     size_t at=0;
@@ -527,6 +579,9 @@ static char *tools_json_join(bool allow_write,bool allow_meta,bool allow_graph,
         size_t n=strlen(graph_query);
         text[at++]=','; memcpy(text+at,graph_query,n); at+=n;
     }
+    for (unsigned i=0;i<3;++i) if (img[i]) {
+        size_t n=strlen(img[i]); text[at++]=','; memcpy(text+at,img[i],n); at+=n;
+    }
     text[at++]=']'; text[at++]='}';
     text[at]=0; *length=at; return text;
 }
@@ -540,13 +595,27 @@ static yyjson_mut_val *copy_json(yyjson_mut_doc *doc,const char *text,size_t n,c
 }
 static void release(const yyjson_alc *a,void *p)
 { if (a) a->free(a->ctx,p); else free(p); }
+static char *b64_encode(const uint8_t *raw,size_t n,const yyjson_alc *a,size_t *out_len)
+{
+    static const char t[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    *out_len=((n+2u)/3u)*4u;
+    char *b=a ? a->malloc(a->ctx,*out_len+1u) : malloc(*out_len+1u);
+    if (!b) return NULL;
+    for (size_t i=0,j=0;i<n;i+=3u,j+=4u) {
+        uint32_t v=((uint32_t)raw[i]<<16)|(i+1u<n?(uint32_t)raw[i+1u]<<8:0u)|(i+2u<n?(uint32_t)raw[i+2u]:0u);
+        b[j]=t[(v>>18)&63u]; b[j+1]=t[(v>>12)&63u];
+        b[j+2]=i+1u<n?t[(v>>6)&63u]:'='; b[j+3]=i+2u<n?t[v&63u]:'=';
+    }
+    b[*out_len]='\0'; return b;
+}
 YanMcpReplyStatus yan_mcp_reply_ex(const YanMcpRequest *r,const char *payload,size_t size,
     const char *token,char **out,size_t *length,const yyjson_alc *a)
 {
     if (out) *out=NULL;
     if (length) *length=0;
     if (!out || !length) return YAN_MCP_REPLY_IO;
-    if (!token && payload && size>YAN_MCP_OUTPUT_MAX) return YAN_MCP_REPLY_LIMIT;
+    size_t max_out=r->kind==YAN_MCP_IMAGE_READ ? YAN_MCP_IMAGE_OUTPUT_MAX : YAN_MCP_OUTPUT_MAX;
+    if (!token && payload && size>max_out) return YAN_MCP_REPLY_LIMIT;
     yyjson_mut_doc *doc=yyjson_mut_doc_new(a);
     if (!doc) return YAN_MCP_REPLY_IO;
     yyjson_mut_val *root=yyjson_mut_obj(doc), *body=NULL;
@@ -573,7 +642,7 @@ YanMcpReplyStatus yan_mcp_reply_ex(const YanMcpRequest *r,const char *payload,si
         } else if (r->kind==YAN_MCP_LIST) {
             size_t tools_length=0;
             char *tools=tools_json_join(r->allow_write,r->allow_meta,
-                                        r->allow_graph,&tools_length);
+                                        r->allow_graph,r->allow_image,&tools_length);
             if (tools) body=copy_json(doc,tools,tools_length,a);
             free(tools);
         } else if (r->kind==YAN_MCP_PING) body=yyjson_mut_obj(doc);
@@ -586,6 +655,22 @@ YanMcpReplyStatus yan_mcp_reply_ex(const YanMcpRequest *r,const char *payload,si
                 value=yyjson_mut_obj(doc);
                 ok=ok && value && yyjson_mut_obj_add_str(doc,value,"code",token);
                 if (ok && r->committed) ok=yyjson_mut_obj_add_bool(doc,value,"committed",true);
+            } else if (r->kind==YAN_MCP_IMAGE_READ) {
+                const char *sep=payload && size>1u ? memchr(payload,'\0',size) : NULL;
+                size_t meta_len=sep ? (size_t)(sep-payload) : 0u, raw_len=sep ? size-meta_len-1u : 0u;
+                value=sep && meta_len && raw_len && raw_len<=YAN_IMAGE_MAX_BYTES ? copy_json(doc,payload,meta_len,a) : NULL;
+                yyjson_mut_val *bv=yyjson_mut_is_obj(value) ? yyjson_mut_obj_get(value,"bytes") : NULL;
+                yyjson_mut_val *mv=yyjson_mut_is_obj(value) ? yyjson_mut_obj_get(value,"mime_type") : NULL;
+                size_t b64_len=0; char *b64=NULL;
+                ok=ok && yyjson_mut_is_uint(bv) && yyjson_mut_get_uint(bv)==raw_len && yyjson_mut_is_str(mv) &&
+                    yyjson_mut_obj_add_val(doc,body,"structuredContent",value) &&
+                    (b64=b64_encode((const uint8_t *)sep+1,raw_len,a,&b64_len))!=NULL;
+                yyjson_mut_val *img=ok ? yyjson_mut_obj(doc) : NULL;
+                ok=ok && img && yyjson_mut_obj_add_str(doc,img,"type","image") &&
+                    yyjson_mut_obj_add_strncpy(doc,img,"data",b64,b64_len) &&
+                    yyjson_mut_obj_add_strncpy(doc,img,"mimeType",yyjson_mut_get_str(mv),yyjson_mut_get_len(mv)) &&
+                    yyjson_mut_arr_add_val(content,img);
+                if (b64) release(a,b64);
             } else {
                 value=payload && size<=YAN_MCP_OUTPUT_MAX ? copy_json(doc,payload,size,a) : NULL;
                 ok=ok && yyjson_mut_is_obj(value) && yyjson_mut_obj_add_val(doc,body,"structuredContent",value);
@@ -609,7 +694,10 @@ YanMcpReplyStatus yan_mcp_reply_ex(const YanMcpRequest *r,const char *payload,si
     char *output=ok ? yyjson_mut_write_opts(doc,0,a,&encoded_length,NULL) : NULL;
     YanMcpReplyStatus status=YAN_MCP_REPLY_IO;
     if (output) {
-        if (encoded_length>YAN_MCP_OUTPUT_MAX) {
+        if (r->kind==YAN_MCP_IMAGE_READ) {
+            if (encoded_length>YAN_MCP_IMAGE_OUTPUT_MAX) { release(a,output); output=NULL; status=YAN_MCP_REPLY_LIMIT; }
+            else { output[encoded_length++]='\n'; *out=output; *length=encoded_length; status=YAN_MCP_REPLY_OK; }
+        } else if (encoded_length>YAN_MCP_OUTPUT_MAX) {
             release(a,output); output=NULL; status=YAN_MCP_REPLY_LIMIT;
         } else {
             output[encoded_length++]='\n'; *out=output; *length=encoded_length;

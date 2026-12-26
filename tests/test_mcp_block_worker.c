@@ -50,7 +50,7 @@ static void test_block_worker_no_model(void)
 {
     char path[64]; make_image(path);
     YanMcpOptions options = {path, "/missing/index", "/missing/model",
-                             "/missing/runner", 3, 3};
+                             "/missing/runner", 3, 3, NULL};
     YanMcpRequest request;
     memset(&request, 0, sizeof request);
     request.kind = YAN_MCP_BLOCK_LIST;

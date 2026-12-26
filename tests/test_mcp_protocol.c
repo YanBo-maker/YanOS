@@ -1,6 +1,8 @@
 #include "mcp_graph.h"
+#include "mcp_image.h"
 #include "mcp_protocol.h"
 #include "mcp_worker.h"
+#include "semantic_sha256.h"
 #include "unity.h"
 #include <stdlib.h>
 #include <stdio.h>
@@ -696,6 +698,310 @@ static void test_graph_protocol_result_collapses_to_io(void)
     TEST_ASSERT_EQUAL_STRING("IO", yan_mcp_graph_result_name(YAN_KG_PROTOCOL));
     TEST_ASSERT_EQUAL_STRING("PROTOCOL", yan_kg_result_name(YAN_KG_PROTOCOL));
 }
+static void sha256_hex_slice(const char *data, size_t len, char out[65])
+{
+    static const char hex[] = "0123456789abcdef";
+    YanSemanticSha256 ctx; uint8_t digest[32];
+    TEST_ASSERT_EQUAL_INT(YAN_SEMANTIC_OK, yan_semantic_sha256_init(&ctx));
+    TEST_ASSERT_EQUAL_INT(YAN_SEMANTIC_OK, yan_semantic_sha256_update(&ctx, (const uint8_t *)data, len));
+    TEST_ASSERT_EQUAL_INT(YAN_SEMANTIC_OK, yan_semantic_sha256_final(&ctx, digest));
+    for (unsigned i = 0; i < 32u; ++i) {
+        out[2u * i] = hex[digest[i] >> 4];
+        out[2u * i + 1u] = hex[digest[i] & 15u];
+    }
+    out[64] = '\0';
+}
+static const char *extract_tools_slice(const char *reply, size_t *slice_len)
+{
+    const char *start = strstr(reply, "\"tools\":[");
+    const char *end = start ? strstr(start, ",\"resultType\":\"complete\"") : NULL;
+    TEST_ASSERT_NOT_NULL(start);
+    TEST_ASSERT_NOT_NULL(end);
+    start += 8;
+    TEST_ASSERT_TRUE(end > start && start[0] == '[' && end[-1] == ']');
+    *slice_len = (size_t)(end - start);
+    return start;
+}
+static void test_image_tools_gating_and_all_16_combinations(void)
+{
+    static const char *const baseline_tools_sha256[8] = {
+        "3bbd05c5c7e5adfef17122dbf46a10b2704ee960c8cddf6a163a176c72bab4a2",
+        "06064af069202df525140bcde8eeed540b20a70219fbac1cd17aadecef39e53e",
+        "ba3ad734782509b9ab5a276f154e24e0d2172ae7365a59c14f19e074a58b2830",
+        "cff29342bba39087a8cf875c6890866720e21e60ae640c6c4d1eba94899a90fa",
+        "49bb0195dffcf0c0f885cbdd6e7c0286ad37f919506e35815ae0aa34c5f5ab5a",
+        "301387e0d9a808d0495790507d58648f781168a80e4fb6705b7b404b5ea1dcfc",
+        "ad0d42ac43a8cc7e757aada12d7deecd5b243f06b51c8984536b3685604296a7",
+        "938879dd7820f38e6efab3bf3a2d2cbfa493b28abbb6c83e488dc016bcb3c92d"
+    };
+    const char *base_names[6] = {"yanos_search","yanos_index_status",
+        "yanos_block_list","yanos_block_read","yanos_block_refs","yanos_block_backlinks"};
+    char *off_json[8] = {0}; size_t off_len[8] = {0};
+    for (unsigned mask = 0; mask < 16u; ++mask) {
+        memset(&session, 0, sizeof session);
+        session.allow_meta = (mask & 1u) != 0u;
+        session.allow_write = (mask & 2u) != 0u;
+        session.allow_graph = (mask & 4u) != 0u;
+        session.allow_image = (mask & 8u) != 0u;
+        modern("tools/list", "");
+        TEST_ASSERT_EQUAL_INT(YAN_MCP_LIST, request.kind);
+        size_t length = 0;
+        char *reply = yan_mcp_reply(&request, NULL, 0, NULL, &length, NULL);
+        TEST_ASSERT_NOT_NULL(reply);
+        yyjson_doc *doc = yyjson_read(reply, length, 0);
+        TEST_ASSERT_NOT_NULL(doc);
+        yyjson_val *res = yyjson_obj_get(yyjson_doc_get_root(doc), "result");
+        yyjson_val *tools = yyjson_obj_get(res, "tools");
+        TEST_ASSERT_TRUE(yyjson_is_arr(tools));
+        yyjson_val *ver = yyjson_obj_get(yyjson_obj_get(yyjson_obj_get(res, "_meta"),
+            "io.modelcontextprotocol/serverInfo"), "version");
+        TEST_ASSERT_EQUAL_STRING("0035", yyjson_get_str(ver));
+        const char *expected[15]; size_t n = 0;
+        for (size_t i = 0; i < 6; ++i) expected[n++] = base_names[i];
+        if (session.allow_meta) { expected[n++] = "yanos_note_meta"; expected[n++] = "yanos_note_list"; }
+        if (session.allow_write) { expected[n++] = "yanos_note_create"; expected[n++] = "yanos_note_replace"; }
+        if (session.allow_graph) { expected[n++] = "yanos_graph_list"; expected[n++] = "yanos_graph_query"; }
+        if (session.allow_image) {
+            expected[n++] = "yanos_image_list"; expected[n++] = "yanos_image_read";
+            if (session.allow_write) expected[n++] = "yanos_image_import";
+        }
+        TEST_ASSERT_EQUAL_UINT64(n, yyjson_arr_size(tools));
+        for (size_t i = 0; i < n; ++i) {
+            yyjson_val *t = yyjson_arr_get(tools, i);
+            TEST_ASSERT_EQUAL_STRING(expected[i], yyjson_get_str(yyjson_obj_get(t, "name")));
+            TEST_ASSERT_TRUE(yyjson_is_obj(yyjson_obj_get(t, "inputSchema")));
+            TEST_ASSERT_TRUE(yyjson_is_obj(yyjson_obj_get(t, "outputSchema")));
+            TEST_ASSERT_TRUE(yyjson_is_obj(yyjson_obj_get(t, "annotations")));
+        }
+        if (!session.allow_image) {
+            size_t tlen = 0; char actual_sha[65];
+            const char *tslice = extract_tools_slice(reply, &tlen);
+            sha256_hex_slice(tslice, tlen, actual_sha);
+            TEST_ASSERT_EQUAL_STRING(baseline_tools_sha256[mask], actual_sha);
+            off_json[mask] = reply; off_len[mask] = length;
+            yyjson_doc_free(doc);
+            modern("tools/call", ",\"name\":\"yanos_image_list\",\"arguments\":{}");
+            TEST_ASSERT_EQUAL_INT_MESSAGE(-32602, request.error, "mcp_image_gate_list");
+            modern("tools/call", ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"a.png\"}");
+            TEST_ASSERT_EQUAL_INT(-32602, request.error);
+            modern("tools/call", ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"a.png\",\"name\":\"a.png\",\"dry_run\":true}");
+            TEST_ASSERT_EQUAL_INT(-32602, request.error);
+        } else {
+            size_t base_tlen = 0, cur_tlen = 0;
+            const char *base_tslice = extract_tools_slice(off_json[mask & 7u], &base_tlen);
+            const char *cur_tslice = extract_tools_slice(reply, &cur_tlen);
+            TEST_ASSERT_TRUE(cur_tlen > base_tlen);
+            TEST_ASSERT_EQUAL_INT(0, memcmp(base_tslice, cur_tslice, base_tlen - 1u));
+            TEST_ASSERT_EQUAL_CHAR(',', cur_tslice[base_tlen - 1u]);
+            yyjson_doc *base_doc = yyjson_read(off_json[mask & 7u], off_len[mask & 7u], 0);
+            TEST_ASSERT_NOT_NULL(base_doc);
+            yyjson_val *base_tools = yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(base_doc), "result"), "tools");
+            size_t base_n = yyjson_arr_size(base_tools);
+            for (size_t i = 0; i < base_n; ++i)
+                TEST_ASSERT_TRUE(yyjson_equals(yyjson_arr_get(base_tools, i), yyjson_arr_get(tools, i)));
+            if (!session.allow_write) {
+                modern("tools/call", ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"a.png\",\"name\":\"a.png\",\"dry_run\":true}");
+                TEST_ASSERT_EQUAL_INT(-32602, request.error);
+            }
+            yyjson_doc_free(base_doc);
+            yyjson_doc_free(doc);
+            free(reply);
+        }
+    }
+    for (unsigned i = 0; i < 8u; ++i) free(off_json[i]);
+}
+static void test_image_argument_parsing(void)
+{
+    const char *hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    char extra[512];
+    session.allow_image = true; session.allow_write = true;
+    modern("tools/call", ",\"name\":\"yanos_image_list\"");
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_IMAGE_LIST, request.kind);
+    modern("tools/call", ",\"name\":\"yanos_image_list\",\"arguments\":{}");
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_IMAGE_LIST, request.kind);
+    modern("tools/call", ",\"name\":\"yanos_image_list\",\"arguments\":{\"offset\":0}");
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_IMAGE_LIST, request.kind);
+    snprintf(extra, sizeof extra,
+        ",\"name\":\"yanos_image_list\",\"arguments\":{\"offset\":1024,\"expected_source\":\"%s\"}", hex);
+    modern("tools/call", extra);
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_IMAGE_LIST, request.kind);
+    TEST_ASSERT_EQUAL_UINT32(1024u, request.offset);
+    TEST_ASSERT_TRUE(request.has_expected_source);
+    const char *bad_list[] = {
+        ",\"name\":\"yanos_image_list\",\"arguments\":{\"offset\":1}",
+        ",\"name\":\"yanos_image_list\",\"arguments\":{\"offset\":1025,\"expected_source\":\"0000000000000000000000000000000000000000000000000000000000000000\"}",
+        ",\"name\":\"yanos_image_list\",\"arguments\":{\"offset\":-1}",
+        ",\"name\":\"yanos_image_list\",\"arguments\":{\"offset\":true}",
+        ",\"name\":\"yanos_image_list\",\"arguments\":{\"offset\":1.5}",
+        ",\"name\":\"yanos_image_list\",\"arguments\":{\"extra\":1}",
+        ",\"name\":\"yanos_image_list\",\"arguments\":{\"_meta\":{}}",
+        ",\"name\":\"yanos_image_list\",\"arguments\":{\"expected_source\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}"
+    };
+    for (unsigned i = 0; i < sizeof bad_list / sizeof *bad_list; ++i) {
+        modern("tools/call", bad_list[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(YAN_MCP_TOOL_ERROR, request.kind,
+            i == 0 ? "mcp_image_list_offset_requires_expected" : "mcp_image_list_bad_arg");
+        TEST_ASSERT_EQUAL_INT(0, request.error);
+    }
+    const char *valid_names[] = {"a.png","b.jpg","c.jpeg","d.webp","e.gif"};
+    for (unsigned i = 0; i < sizeof valid_names / sizeof *valid_names; ++i) {
+        snprintf(extra, sizeof extra, ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"%s\"}", valid_names[i]);
+        modern("tools/call", extra);
+        TEST_ASSERT_EQUAL_INT(YAN_MCP_IMAGE_READ, request.kind);
+        TEST_ASSERT_EQUAL_STRING(valid_names[i], request.name);
+    }
+    const char *bad_read[] = {
+        ",\"name\":\"yanos_image_read\"",
+        ",\"name\":\"yanos_image_read\",\"arguments\":{}",
+        ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"a.svg\"}",
+        ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"a.PNG\"}",
+        ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"img.index\"}",
+        ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"../a.png\"}",
+        ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"a/b.png\"}",
+        ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"abcdefghijklmnopqrstuvwxyz12.png\"}",
+        ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"a.png\",\"extra\":1}",
+        ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"a.png\",\"_meta\":{}}"
+    };
+    for (unsigned i = 0; i < sizeof bad_read / sizeof *bad_read; ++i) {
+        modern("tools/call", bad_read[i]);
+        TEST_ASSERT_EQUAL_INT(YAN_MCP_TOOL_ERROR, request.kind);
+    }
+    modern("tools/call", ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"src.png\",\"name\":\"dst.png\",\"dry_run\":true}");
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_IMAGE_IMPORT, request.kind);
+    TEST_ASSERT_TRUE(request.dry_run);
+    snprintf(extra, sizeof extra,
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"src.png\",\"name\":\"dst.png\",\"expected_source\":\"%s\"}", hex);
+    modern("tools/call", extra);
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_IMAGE_IMPORT, request.kind);
+    TEST_ASSERT_FALSE(request.dry_run);
+    TEST_ASSERT_TRUE(request.has_expected_source);
+    const char *bad_import[] = {
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"src.png\",\"name\":\"dst.png\"}",
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"src.png\",\"name\":\"dst.png\",\"dry_run\":false}",
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"../src.png\",\"name\":\"dst.png\",\"dry_run\":true}",
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"a/b.png\",\"name\":\"dst.png\",\"dry_run\":true}",
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"a\\\\b.png\",\"name\":\"dst.png\",\"dry_run\":true}",
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\".\",\"name\":\"dst.png\",\"dry_run\":true}",
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"..\",\"name\":\"dst.png\",\"dry_run\":true}",
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"src.png\",\"name\":\"dst.svg\",\"dry_run\":true}",
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"src.png\",\"name\":\"dst.png\",\"dry_run\":1}",
+        ",\"name\":\"yanos_image_import\",\"arguments\":{\"source_name\":\"src.png\",\"name\":\"dst.png\",\"dry_run\":true,\"_meta\":{}}"
+    };
+    for (unsigned i = 0; i < sizeof bad_import / sizeof *bad_import; ++i) {
+        modern("tools/call", bad_import[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(YAN_MCP_TOOL_ERROR, request.kind,
+            i == 0 ? "mcp_image_import_requires_expected" : "mcp_image_import_bad_arg");
+    }
+}
+static void test_image_domain_frame_and_tokens(void)
+{
+    TEST_ASSERT_EQUAL_INT(5, YAN_MCP_DOMAIN_IMAGE);
+    YanMcpWorkerHeader h = {YAN_MCP_DOMAIN_IMAGE, YAN_IMAGE_ASSET_OK, YAN_MCP_IMAGE_OUTPUT_MAX};
+    TEST_ASSERT_TRUE(yan_mcp_worker_frame_valid(&h, sizeof h + YAN_MCP_IMAGE_OUTPUT_MAX));
+    h.length = YAN_MCP_IMAGE_OUTPUT_MAX + 1u;
+    TEST_ASSERT_FALSE(yan_mcp_worker_frame_valid(&h, sizeof h + h.length));
+    h.length = 0;
+    TEST_ASSERT_FALSE(yan_mcp_worker_frame_valid(&h, sizeof h));
+    h.domain = 2; h.length = 1;
+    TEST_ASSERT_FALSE(yan_mcp_worker_frame_valid(&h, sizeof h + 1u));
+    const YanMcpDomain others[] = {YAN_MCP_DOMAIN_SEMANTIC, YAN_MCP_DOMAIN_BLOCK,
+        YAN_MCP_DOMAIN_META, YAN_MCP_DOMAIN_GRAPH};
+    for (unsigned i = 0; i < sizeof others / sizeof *others; ++i) {
+        h.domain = others[i]; h.result = 0; h.length = YAN_MCP_OUTPUT_MAX + 1u;
+        TEST_ASSERT_FALSE_MESSAGE(yan_mcp_worker_frame_valid(&h, sizeof h + h.length),
+            "mcp_non_image_domain_1mib_cap");
+    }
+    const char *tokens[17] = {"INVALID","INVALID_IMAGE","TOO_LARGE","BUSY","STALE","EXISTS",
+        "NOT_FOUND","IMAGE_INDEX","IMAGE_LIMIT","DIRECTORY_FULL","NOSPACE","ASSET_MISSING",
+        "ASSET_CORRUPT","DEPENDENCY","CORRUPT","UNSUPPORTED","IO"};
+    h.domain = YAN_MCP_DOMAIN_IMAGE; h.length = 0;
+    for (unsigned i = 0; i < 17u; ++i) {
+        h.result = i + 1u;
+        TEST_ASSERT_TRUE(yan_mcp_worker_frame_valid(&h, sizeof h));
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(tokens[i], yan_mcp_worker_token(&h),
+            "mcp_image_error_token_map");
+    }
+    h.result = YAN_IMAGE_ASSET_IO + 1u;
+    TEST_ASSERT_FALSE(yan_mcp_worker_frame_valid(&h, sizeof h));
+    h.result = YAN_IMAGE_ASSET_BUSY; h.length = 1;
+    TEST_ASSERT_FALSE(yan_mcp_worker_frame_valid(&h, sizeof h + 1u));
+}
+static void test_image_read_reply_base64_and_limits(void)
+{
+    session.allow_image = true;
+    modern("tools/call", ",\"name\":\"yanos_image_read\",\"arguments\":{\"name\":\"a.png\"}");
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_IMAGE_READ, request.kind);
+    const char *cases[] = {"A", "AB", "ABC"};
+    const char *b64_exp[] = {"QQ==", "QUI=", "QUJD"};
+    for (unsigned i = 0; i < 3u; ++i) {
+        size_t rlen = strlen(cases[i]);
+        char meta_buf[320];
+        int mlen = snprintf(meta_buf, sizeof meta_buf,
+            "{\"schema_version\":1,\"operation\":\"image_read\",\"source_sha256\":\"%064u\","
+            "\"name\":\"a.png\",\"bytes\":%zu,\"sha256\":\"%064u\",\"mime_type\":\"image/png\"}",
+            0u, rlen, 0u);
+        size_t plen = (size_t)mlen + 1u + rlen;
+        char *payload = malloc(plen); TEST_ASSERT_NOT_NULL(payload);
+        memcpy(payload, meta_buf, (size_t)mlen); payload[mlen] = '\0';
+        memcpy(payload + mlen + 1, cases[i], rlen);
+        size_t n = 0; char *out = NULL;
+        TEST_ASSERT_EQUAL_INT(YAN_MCP_REPLY_OK, yan_mcp_reply_ex(&request, payload, plen, NULL, &out, &n, NULL));
+        yyjson_doc *doc = yyjson_read(out, n, 0); TEST_ASSERT_NOT_NULL(doc);
+        yyjson_val *r = yyjson_obj_get(yyjson_doc_get_root(doc), "result");
+        yyjson_val *content = yyjson_obj_get(r, "content");
+        TEST_ASSERT_EQUAL_UINT64(2, yyjson_arr_size(content));
+        yyjson_val *c0 = yyjson_arr_get(content, 0), *c1 = yyjson_arr_get(content, 1);
+        TEST_ASSERT_EQUAL_STRING("image", yyjson_get_str(yyjson_obj_get(c0, "type")));
+        TEST_ASSERT_EQUAL_STRING(b64_exp[i], yyjson_get_str(yyjson_obj_get(c0, "data")));
+        TEST_ASSERT_EQUAL_STRING("image/png", yyjson_get_str(yyjson_obj_get(c0, "mimeType")));
+        TEST_ASSERT_EQUAL_STRING("text", yyjson_get_str(yyjson_obj_get(c1, "type")));
+        TEST_ASSERT_EQUAL_STRING(meta_buf, yyjson_get_str(yyjson_obj_get(c1, "text")));
+        TEST_ASSERT_NULL(yyjson_obj_get(yyjson_obj_get(r, "structuredContent"), "data"));
+        yyjson_doc_free(doc); free(out); free(payload);
+    }
+    /* Full 1 MiB image payload produces response between 1 MiB and 1.5 MiB. */
+    size_t full_len = 1048576u;
+    char meta_buf[320];
+    int mlen = snprintf(meta_buf, sizeof meta_buf,
+        "{\"schema_version\":1,\"operation\":\"image_read\",\"source_sha256\":\"%064u\","
+        "\"name\":\"a.png\",\"bytes\":%zu,\"sha256\":\"%064u\",\"mime_type\":\"image/png\"}",
+        0u, full_len, 0u);
+    size_t plen = (size_t)mlen + 1u + full_len;
+    char *payload = malloc(plen); TEST_ASSERT_NOT_NULL(payload);
+    memcpy(payload, meta_buf, (size_t)mlen); payload[mlen] = '\0';
+    memset(payload + mlen + 1, 0x41, full_len);
+    size_t n = 0; char *out = NULL;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(YAN_MCP_REPLY_OK,
+        yan_mcp_reply_ex(&request, payload, plen, NULL, &out, &n, NULL),
+        "mcp_image_read_full_1mib_ok");
+    TEST_ASSERT_TRUE(n > YAN_MCP_OUTPUT_MAX && n <= YAN_MCP_IMAGE_OUTPUT_MAX + 1u);
+    free(out); free(payload);
+    /* Allocation sweep on image_read reply. */
+    const char tiny_meta[] = "{\"schema_version\":1,\"operation\":\"image_read\",\"name\":\"a.png\",\"bytes\":3,\"mime_type\":\"image/png\"}";
+    char tiny_pay[sizeof tiny_meta + 3];
+    memcpy(tiny_pay, tiny_meta, sizeof tiny_meta); memcpy(tiny_pay + sizeof tiny_meta, "XYZ", 3);
+    Arena base = {0}; yyjson_alc alc = {allocate, resize, release, &base};
+    out = yan_mcp_reply(&request, tiny_pay, sizeof tiny_pay, NULL, &n, &alc);
+    TEST_ASSERT_NOT_NULL(out); release(&base, out); TEST_ASSERT_EQUAL_UINT32(0, base.live);
+    for (size_t fail = 1; fail <= base.calls; ++fail) {
+        Arena inj = {.fail_at = fail}; alc.ctx = &inj;
+        out = yan_mcp_reply(&request, tiny_pay, sizeof tiny_pay, NULL, &n, &alc);
+        TEST_ASSERT_TRUE(inj.hit); TEST_ASSERT_NULL(out); TEST_ASSERT_EQUAL_UINT32(0, inj.live);
+    }
+    /* Malformed image_read payloads and error token response. */
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_REPLY_IO, yan_mcp_reply_ex(&request, "no-nul", 6, NULL, &out, &n, NULL));
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_REPLY_IO, yan_mcp_reply_ex(&request, tiny_pay, sizeof tiny_meta + 2, NULL, &out, &n, NULL));
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_REPLY_LIMIT, yan_mcp_reply_ex(&request, tiny_pay, YAN_MCP_IMAGE_OUTPUT_MAX + 1u, NULL, &out, &n, NULL));
+    TEST_ASSERT_EQUAL_INT(YAN_MCP_REPLY_OK, yan_mcp_reply_ex(&request, NULL, 0, "ASSET_CORRUPT", &out, &n, NULL));
+    yyjson_doc *edoc = yyjson_read(out, n, 0); TEST_ASSERT_NOT_NULL(edoc);
+    yyjson_val *er = yyjson_obj_get(yyjson_doc_get_root(edoc), "result");
+    TEST_ASSERT_TRUE(yyjson_get_bool(yyjson_obj_get(er, "isError")));
+    TEST_ASSERT_NULL(yyjson_obj_get(er, "structuredContent"));
+    TEST_ASSERT_EQUAL_UINT64(1, yyjson_arr_size(yyjson_obj_get(er, "content")));
+    TEST_ASSERT_EQUAL_STRING("{\"code\":\"ASSET_CORRUPT\"}",
+        yyjson_get_str(yyjson_obj_get(yyjson_arr_get(yyjson_obj_get(er, "content"), 0), "text")));
+    yyjson_doc_free(edoc); free(out);
+}
 int main(void)
 {
     UNITY_BEGIN();
@@ -720,5 +1026,9 @@ int main(void)
     RUN_TEST(test_reply_exact_wire_boundary);
     RUN_TEST(test_worker_frame_validation_and_tokens);
     RUN_TEST(test_graph_protocol_result_collapses_to_io);
+    RUN_TEST(test_image_tools_gating_and_all_16_combinations);
+    RUN_TEST(test_image_argument_parsing);
+    RUN_TEST(test_image_domain_frame_and_tokens);
+    RUN_TEST(test_image_read_reply_base64_and_limits);
     return UNITY_END();
 }

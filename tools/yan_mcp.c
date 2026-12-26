@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "knowledge_graph.h"
+#include "mcp_image.h"
 #include "mcp_note.h"
 #include "mcp_worker.h"
 #include <errno.h>
@@ -38,7 +39,7 @@ static bool seconds(const char *s,unsigned *out)
  * it deliberately takes no value and no bit in the required-argument bitmap,
  * so --disk-image alone still selects the single image served (0035-R11). */
 static bool options(int argc,char **argv,YanMcpOptions *o,bool *allow_write,
-                    bool *allow_meta,bool *allow_graph)
+                    bool *allow_meta,bool *allow_graph,bool *allow_image)
 {
     memset(o,0,sizeof *o); o->startup=o->request=120; unsigned seen=0;
     for (int i=1;i<argc;) {
@@ -61,6 +62,10 @@ static bool options(int argc,char **argv,YanMcpOptions *o,bool *allow_write,
             if (*allow_graph) return false;
             *allow_graph=true; ++i; continue;
         }
+        if (!strcmp(argv[i],"--allow-image")) {
+            if (*allow_image) return false;
+            *allow_image=true; ++i; continue;
+        }
         if (i+1>=argc) return false;
         unsigned bit; const char **p=NULL;
         if (!strcmp(argv[i],"--disk-image")) { bit=1; p=&o->image; }
@@ -69,6 +74,7 @@ static bool options(int argc,char **argv,YanMcpOptions *o,bool *allow_write,
         else if (!strcmp(argv[i],"--runner")) { bit=8; p=&o->runner; }
         else if (!strcmp(argv[i],"--startup-timeout")) bit=16;
         else if (!strcmp(argv[i],"--request-timeout")) bit=32;
+        else if (!strcmp(argv[i],"--image-import-dir")) { bit=64; p=&o->import_dir; }
         else return false;
         if ((seen&bit) || !*argv[i+1]) return false;
         seen|=bit;
@@ -110,7 +116,8 @@ static bool enqueue(Server *s,const YanMcpRequest *request,const char *payload,s
          * reported LIMIT. */
         if (request->kind==YAN_MCP_BLOCK_LIST || request->kind==YAN_MCP_BLOCK_READ ||
             request->kind==YAN_MCP_BLOCK_REFS || request->kind==YAN_MCP_BLOCK_BACKLINKS ||
-            request->kind==YAN_MCP_GRAPH_LIST || request->kind==YAN_MCP_GRAPH_QUERY)
+            request->kind==YAN_MCP_GRAPH_LIST || request->kind==YAN_MCP_GRAPH_QUERY ||
+            request->kind==YAN_MCP_IMAGE_LIST || request->kind==YAN_MCP_IMAGE_READ)
             data=yan_mcp_reply(request,NULL,0,fallback,&length,NULL);
     }
     if (!data || length>YAN_MCP_QUEUE_MAX-s->queued) { free(data); return false; }
@@ -183,7 +190,8 @@ static void child(const YanMcpOptions *o,const YanMcpRequest *request,int result
     if (n!=1 || go!='G' || worker_cancelled) _exit(5);
     char *payload=NULL; size_t length=0;
     YanMcpWorkerResult result=yan_mcp_execute(o,request,&worker_cancelled,&payload,&length);
-    if (length>YAN_MCP_OUTPUT_MAX) {
+    size_t max_out=request->kind==YAN_MCP_IMAGE_READ ? YAN_MCP_IMAGE_OUTPUT_MAX : YAN_MCP_OUTPUT_MAX;
+    if (length>max_out) {
         free(payload); payload=NULL; length=0;
         /* 0045 R2: a graph object over the payload ceiling is a LIMIT in its
          * own domain, not a semantic IO failure. The service already applies
@@ -192,6 +200,8 @@ static void child(const YanMcpOptions *o,const YanMcpRequest *request,int result
             result.result=(uint32_t)YAN_BLOCK_QUERY_LIMIT;
         else if (result.domain==YAN_MCP_DOMAIN_GRAPH)
             result.result=(uint32_t)YAN_KG_LIMIT;
+        else if (result.domain==YAN_MCP_DOMAIN_IMAGE)
+            result.result=(uint32_t)YAN_IMAGE_ASSET_IO;
         else result.result=(uint32_t)YAN_SEMANTIC_IO;
     }
     YanMcpWorkerHeader header={(uint32_t)result.domain,result.result,(uint32_t)length};
@@ -202,7 +212,7 @@ static bool start_task(Server *s,const YanMcpRequest *request)
 {
     Task *t=&s->task;
     memset(t,0,sizeof *t); t->fd=-1; t->request=*request;
-    t->data=malloc(sizeof(YanMcpWorkerHeader)+YAN_MCP_OUTPUT_MAX);
+    t->data=malloc(sizeof(YanMcpWorkerHeader)+(request->kind==YAN_MCP_IMAGE_READ ? YAN_MCP_IMAGE_OUTPUT_MAX : YAN_MCP_OUTPUT_MAX));
     if (!t->data) return false;
     int data[2]={-1,-1},gate[2]={-1,-1}; sigset_t block,old;
     sigemptyset(&block); sigaddset(&block,SIGINT); sigaddset(&block,SIGTERM);
@@ -235,7 +245,7 @@ fail:
 static void read_worker(Task *t)
 {
     if (t->fd<0 || t->eof) return;
-    const size_t cap=sizeof(YanMcpWorkerHeader)+YAN_MCP_OUTPUT_MAX;
+    const size_t cap=sizeof(YanMcpWorkerHeader)+(t->request.kind==YAN_MCP_IMAGE_READ ? YAN_MCP_IMAGE_OUTPUT_MAX : YAN_MCP_OUTPUT_MAX);
     char scratch[65536];
     ssize_t n=read(t->fd,scratch,sizeof scratch);
     if (n<0) { if (errno!=EINTR && errno!=EAGAIN) { t->failed=true; t->transport_failed=true; stop_task(t,false); } return; }
@@ -304,7 +314,8 @@ static bool finish_task(Server *s)
     bool valid=!t->failed && !t->orphan && WIFEXITED(t->status) && WEXITSTATUS(t->status)==0 &&
         t->received>=sizeof header;
     if (valid) memcpy(&header,t->data,sizeof header);
-    valid=valid && yan_mcp_worker_frame_valid(&header,t->received);
+    valid=valid && yan_mcp_worker_frame_valid(&header,t->received) &&
+        (t->request.kind==YAN_MCP_IMAGE_READ || header.length<=YAN_MCP_OUTPUT_MAX);
     const char *token=!valid ? "IO" : yan_mcp_worker_token(&header);
     bool queued=enqueue(s,&t->request,token?NULL:t->data+sizeof header,token?0:header.length,token,true);
     free(t->data); t->data=NULL;
@@ -346,11 +357,23 @@ static bool handle(Server *s,const char *line,size_t length)
         free(payload);
         return queued;
     }
+    if (request.kind==YAN_MCP_IMAGE_IMPORT) {
+        if (s->task.active) return enqueue(s,&request,NULL,0,"BUSY",false);
+        char *payload=NULL; size_t payload_length=0; bool committed=false;
+        YanImageAssetResult res=yan_mcp_image_import_execute(s->options.image,
+            s->options.import_dir,&request,&payload,&payload_length,&committed);
+        const char *token=res==YAN_IMAGE_ASSET_OK?NULL:yan_image_asset_result_name(res);
+        request.committed=committed;
+        bool queued=enqueue(s,&request,token?NULL:payload,token?0:payload_length,token,false);
+        free(payload);
+        return queued;
+    }
     if (request.kind==YAN_MCP_SEARCH || request.kind==YAN_MCP_STATUS ||
         request.kind==YAN_MCP_NOTE_META || request.kind==YAN_MCP_NOTE_LIST ||
         request.kind==YAN_MCP_BLOCK_LIST || request.kind==YAN_MCP_BLOCK_READ ||
         request.kind==YAN_MCP_BLOCK_REFS || request.kind==YAN_MCP_BLOCK_BACKLINKS ||
-        request.kind==YAN_MCP_GRAPH_LIST || request.kind==YAN_MCP_GRAPH_QUERY) {
+        request.kind==YAN_MCP_GRAPH_LIST || request.kind==YAN_MCP_GRAPH_QUERY ||
+        request.kind==YAN_MCP_IMAGE_LIST || request.kind==YAN_MCP_IMAGE_READ) {
         if (s->task.active) return enqueue(s,&request,NULL,0,"BUSY",false);
         if (!start_task(s,&request)) return enqueue(s,&request,NULL,0,"IO",false);
         return true;
@@ -399,11 +422,12 @@ int main(int argc,char **argv)
 {
     Server *s=calloc(1,sizeof *s);
     if (!s) { fputs("ERROR IO\n",stderr); return 5; }
-    bool allow_write=false, allow_meta=false, allow_graph=false;
-    if (!options(argc,argv,&s->options,&allow_write,&allow_meta,&allow_graph)) { free(s); fputs("ERROR USAGE\n",stderr); return 2; }
+    bool allow_write=false, allow_meta=false, allow_graph=false, allow_image=false;
+    if (!options(argc,argv,&s->options,&allow_write,&allow_meta,&allow_graph,&allow_image)) { free(s); fputs("ERROR USAGE\n",stderr); return 2; }
     s->session.allow_write=allow_write;
     s->session.allow_meta=allow_meta;
     s->session.allow_graph=allow_graph;
+    s->session.allow_image=allow_image;
     struct sigaction action={0}; action.sa_handler=interrupt; sigemptyset(&action.sa_mask);
     bool ready=sigaction(SIGINT,&action,NULL)==0 && sigaction(SIGTERM,&action,NULL)==0;
     /* The harness may ignore child exits or block control signals. Own our
