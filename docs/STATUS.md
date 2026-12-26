@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-0046（MCP 词项检索与 `tag:` 标签 AND 过滤工具）规格已按 [决策 0005](decisions/0005-note-meta-mcp-tool.md) 与 [决策 0011](decisions/0011-0046-mcp-tag-search.md) 批准锁定，正在推进只读检索服务、`--allow-term-search` 开关与 `yanos_term_search` 实现；详见 [0046](specs/0046-mcp-term-tag-search.md)。前端保持预留。
+0046 只读 MCP 词项检索与 `tag:` 标签 AND 过滤工具已随 [PR #210](https://github.com/YanBo-maker/YanOS/pull/210)（`48e3e83`）合入 main：Agent 可经 `--allow-term-search` 开启 `yanos_term_search`，无需向量索引或 `llama-server` 即可在 YanFS v1/v2 镜像上执行与 Guest `search [tag:TAG ...] TERMS...` 同源的同行词项与标签交集检索并核验 `source_sha256`。[规格与验收](specs/0046-mcp-term-tag-search.md#verify-执行记录)。前端保持预留。
 
 ## 已交付能力
 
@@ -48,6 +48,7 @@
 - 0043 性能验收执行归并（统一首轮矩阵与 4095 独立复轮）。[0043](specs/0043-performance-validation-dedup.md)，[PR #189](https://github.com/YanBo-maker/YanOS/pull/189)（148c71f）
 - 0044 显式知识图核心与只读 Host CLI（`yan_graph`）。[0044](specs/0044-evidence-knowledge-graph.md)，[PR #193](https://github.com/YanBo-maker/YanOS/pull/193)（ed36131）
 - 0045 Agent 只读 MCP 图工具（`--allow-graph`：`yanos_graph_list`、`yanos_graph_query`）。[0045](specs/0045-graph-mcp-tools.md)，[PR #196](https://github.com/YanBo-maker/YanOS/pull/196)（69c1706）
+- 0046 Agent 只读 MCP 词项与 `tag:` 标签 AND 检索工具（`--allow-term-search`：`yanos_term_search`）。[0046](specs/0046-mcp-term-tag-search.md)，[PR #210](https://github.com/YanBo-maker/YanOS/pull/210)（48e3e83）
 
 ## 覆盖边界
 
@@ -75,7 +76,7 @@
 
 ## 下一步
 
-[决策 0001](decisions/0001-roadmap-A-D-B.md)–[0010](decisions/0010-0037-image-index-and-repair.md) 中已立项的 0033–0037、0040–0045 均已合入 `main`（规格状态均已归口为 `Implemented`）。[决策 0005](decisions/0005-note-meta-mcp-tool.md) 与 [决策 0011](decisions/0011-0046-mcp-tag-search.md) 对应的 [0046](specs/0046-mcp-term-tag-search.md)（MCP 词项检索与 `tag:` 标签过滤）已批准锁定为 `Approved`，正在实施；C（U-mode / syscall）继续暂缓，前端保持预留。
+[决策 0001](decisions/0001-roadmap-A-D-B.md)–[0011](decisions/0011-0046-mcp-tag-search.md) 中已立项的 0033–0037、0040–0046 均已合入 `main`（规格状态均已归口为 `Implemented`）；C（U-mode / syscall）继续暂缓，前端保持预留。
 
 ## 历史归档
 

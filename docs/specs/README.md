@@ -47,4 +47,4 @@
 | [0043](0043-performance-validation-dedup.md) | 归并性能验收执行 | Implemented | 承接0036-R8和0040-R4/R5的默认执行方式 | 无 |
 | [0044](0044-evidence-knowledge-graph.md) | 有原文依据的概念与命题图 | Implemented | 无；扩展0032正文解释 | 无 |
 | [0045](0045-graph-mcp-tools.md) | Agent的只读知识图工具 | Implemented | 无；扩展0031/0035可选工具 | 无 |
-| [0046](0046-mcp-term-tag-search.md) | MCP 词项检索与 `tag:` 标签 AND 过滤工具 | Approved | 无；扩展0031/0033/0041可选只读工具 | 无 |
+| [0046](0046-mcp-term-tag-search.md) | MCP 词项检索与 `tag:` 标签 AND 过滤工具 | Implemented | 无；扩展0031/0033/0041可选只读工具 | 无 |
