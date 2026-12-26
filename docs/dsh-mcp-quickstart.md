@@ -1,6 +1,6 @@
 # 用 dsh 连接 YanOS 笔记库
 
-YanOS 通过 stdio MCP 向 dsh 提供检索、原文块和笔记写入工具。普通笔记库与学习记录各用一个镜像、一个服务进程；下面的普通实例只读，学习实例开启写入。协议和工具参数沿用 [0033](specs/0033-block-mcp-navigation.md) 与 [0035](specs/0035-agent-writable-knowledge.md)。
+YanOS 通过 stdio MCP 向 dsh 提供检索、原文块、可选只读扩展（元数据、知识图、图片、词项与标签检索）和笔记写入工具。普通笔记库与学习记录各用一个镜像、一个服务进程；下面的普通实例默认只读，学习实例开启写入。基础协议见 [0033](specs/0033-block-mcp-navigation.md) 与 [0035](specs/0035-agent-writable-knowledge.md)，全部五个可选开关列表见 [README](../README.md#agent-与-mcp-接入)。
 
 YanOS 使用现有本地 embedding 模型检索，回答由 dsh 当前使用的模型生成。工具返回的原文会进入 dsh 的模型上下文。本例的接入方式按 dsh `0.2.0-rc.2` 核对，实际验收范围见 [0035 的 VERIFY 记录](specs/0035-agent-writable-knowledge.md)。
 
@@ -69,11 +69,11 @@ dsh --profile yanos-notes --from-default-profile headless --dump-config >/dev/nu
 dsh --profile yanos-notes --patch /absolute/path/yanos-mcp.patch.yml --json -
 ```
 
-`-` 表示从 stdin 读取任务，`--json` 输出 dsh 的执行记录。认证和模型服务沿用 dsh 自身配置。专用 profile 使这次启动生成的配置与日常 profile 分开；不需要修改全局配置或重启 Web 服务。
+`-` 表示从 stdin 读取任务，`--json` 输出 dsh 的执行记录。认证和模型服务沿用 dsh 自身配置。专用 profile 使这次启动生成的配置与日常 profile 分开；不需要修改全局配置或重启 dsh 自身的后台服务。
 
 ## 读原文，再预览学习记录
 
-dsh 中的工具名带实例前缀，例如 `mcp__yanos_notes__yanos_search` 和 `mcp__yanos_learning__yanos_note_create`。普通实例有六个只读工具，学习实例另有新建与整文件覆盖。一次调用一个工具，等待结果后再调用下一个；同一实例的合法并发任务会返回 BUSY。
+dsh 中的工具名带实例前缀，例如 `mcp__yanos_notes__yanos_search` 和 `mcp__yanos_learning__yanos_note_create`。未附加可选只读开关时普通实例有六个默认只读工具，学习实例另有新建与整文件覆盖。一次调用一个工具，等待结果后再调用下一个；同一实例的合法并发任务会返回 BUSY。
 
 使用仓库的普通笔记夹具时，可以让 dsh 按以下顺序完成一次预览：
 
@@ -82,14 +82,11 @@ dsh 中的工具名带实例前缀，例如 `mcp__yanos_notes__yanos_search` 和
 3. 整理含 `criteria`、`known`、`unknown`、`untouched`、`log` 五块的学习记录，`known` 保持空白，不编造回答或理解状态。
 4. 在学习实例调用新建工具，明确带 `dry_run:true`，展示返回的完整 `text` 与 `diff`，等待确认。
 
-提交前，把预览的 `text` 和 `diff` 展示给闫博，在同一会话里得到明确确认后，才用同一 name、同一 text、预览返回的身份提交。把条目移入 `known` 另需闫博确认理解；仅保存记录不表示已经学会。
+提交前预览确认约束、学习笔记五块约定及 `STALE` 重试顺序均遵循 [README](../README.md#写入笔记) 与 [写工具说明](mcp-write-tools.md#预览和提交)（预览身份只绑定库状态，不能证明人工确认或理解程度）。学习库里的 `[[irq#entry]]` 按当前库解析会显示 `DANGLING_FILE`，dsh 应切回普通实例读原文；首次试用使用独立样本镜像。
 
-来源变化时报 STALE，应重新预览并确认。预览身份只绑定库状态，不能证明人工确认或绑定提交内容；这些约束由 Agent 遵守。具体参数、错误与重试顺序见[写工具说明](mcp-write-tools.md)。
+## 可选只读与扩展开关
 
-学习库里的 `[[irq#entry]]` 按当前库解析，会显示 DANGLING_FILE；dsh 应选择普通实例读原文。两个实例不自动跨库解析引用。首次试用使用独立样本镜像，完整的确认提交与 Guest 读回验收另见规格，不由配置加载成功推导。
+普通笔记库可按需在 `args` 末尾追加独立开关并重启客户端以发现工具：
 
-## 可选的概念与命题图
-
-已记录`@kg`声明的普通笔记库可通过[0045图工具](specs/0045-graph-mcp-tools.md)接入。在对应普通实例的args末尾加一项`--allow-graph`，无需启用写工具；重新启动服务并发现工具后，可调用yanos_graph_list、yanos_graph_query，再用返回的source_sha256与where读取原文块。同理，需要读取文件元数据头或按标签筛选名单时可在args末尾添加`--allow-meta`（[0041](specs/0041-note-meta-mcp-tool.md)）；需要无需向量索引直接执行词项与`tag:`标签AND检索时可添加`--allow-term-search`（[0046](specs/0046-mcp-term-tag-search.md)）；需要列出或读取旁置图片时可添加`--allow-image`（与`--allow-write`和`--image-import-dir /absolute/path/import`同用时还可受控预览/原子导入图片，见[0037](specs/0037-note-images.md)）。图声明语法、参数、总数与响应大小限制见[知识图使用说明](knowledge-graph.md#通过mcp查询)，当前交付状态见[STATUS](STATUS.md)。
-
-图与块读取只用镜像，不启动embedding；若此实例还要语义搜索，仍需前述真实索引、模型和runner。回答由dsh现用模型生成，工具返回的文本会进入该模型上下文，YanOS本身不生成答案。优先根据具体命题和原文条件解释；查不到图记录不能解释为用户不懂，也不把间接路径自动当成已记录命题。这里只描述接入方式，不代表整个笔记库已标注完整或Agent回答质量已经普遍验证。
+- `--allow-graph`：暴露 `yanos_graph_list`、`yanos_graph_query` 查询 `@kg` 显式概念与命题，再用返回的 `source_sha256` 与 `where` 读取原文块；语法、限制与解释规则见 [概念与命题图说明](knowledge-graph.md#通过mcp查询)（[0045](specs/0045-graph-mcp-tools.md)）。
+- `--allow-meta` / `--allow-term-search` / `--allow-image`：分别开启元数据与标签名单筛选（[0041](specs/0041-note-meta-mcp-tool.md)）、无推理依赖的词项与 `tag:` 交集检索（[0046](specs/0046-mcp-term-tag-search.md)）及旁置图片列表/读取/受控导入（[0037](specs/0037-note-images.md)）；各开关参数、非语义调用免推理依赖规则与交付状态见 [README](../README.md#agent-与-mcp-接入) 与 [STATUS](STATUS.md)。

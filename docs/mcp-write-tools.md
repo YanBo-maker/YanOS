@@ -1,6 +1,6 @@
 # 写入类 MCP 工具
 
-本文说明 `yan_mcp` 的 `--allow-write`、两个写工具、镜像旁的锁文件，以及 `notes.img` 和 `learning.img` 怎么各起一个进程。写工具的 `inputSchema`、`outputSchema` 和 `annotations` 从 [`tools/mcp_note.c`](../tools/mcp_note.c) 的工具 JSON 解析得到，与源码逐字段相同；其中 `tool_json` 定义自 `2921fed98a55358bb97282b0181072a2769b4e76`（[PR #55](https://github.com/YanBo-maker/YanOS/pull/55) 的合并提交）起未改动（`581fa79` 仅调整打开镜像时的加锁返回码映射，未改 schema 与注解），所以本页写工具字段的逐字段说明仍以它为据。其余段落只说明这些字段怎么调用。
+本文说明 `yan_mcp` 的 `--allow-write`、两个笔记写工具（`yanos_note_create`、`yanos_note_replace`）的完整参考结构、镜像旁锁 `<image>.lock`（亦适用于 `0037` 图片导入写工具 `yanos_image_import`，其工具 schema 见 [0037](specs/0037-note-images.md)）、全部开关的工具拼接顺序，以及 `notes.img` 和 `learning.img` 双进程配置。两个笔记写工具的 `inputSchema`、`outputSchema` 和 `annotations` 从 [`tools/mcp_note.c`](../tools/mcp_note.c) 的工具 JSON 解析得到，与源码逐字段相同；其中 `tool_json` 定义自 `2921fed98a55358bb97282b0181072a2769b4e76`（[PR #55](https://github.com/YanBo-maker/YanOS/pull/55) 的合并提交）起未改动（`581fa79` 仅调整打开镜像时的加锁返回码映射，未改 schema 与注解），所以本页写工具字段的逐字段说明仍以它为据。其余段落只说明这些字段怎么调用。
 
 `mcp_note` 在实际 `--allow-write` 服务上读取 `tools/list`，逐项比较本页两个工具的名称、description、annotations、inputSchema 和 outputSchema；字段或类型不同、文档缺失或 JSON 损坏都会让测试失败。检查器在 [`tests/mcp_write_docs.py`](../tests/mcp_write_docs.py)，文档中的 create 输入结构仍通过明确引用与 replace 共享。这次工具列表查询不打开镜像或模型。
 
@@ -73,7 +73,7 @@ build/semantic/yan_mcp --allow-write \
 
 先预览：`dry_run` 设为 true，传入 `name` 和 `text`。成功时 `isError` 为 false，`structuredContent` 与 `content[0].text` 是同一份 JSON，其中 `source_sha256` 是当前整库身份，`text` 是将写入的全文，`diff` 是行差异。
 
-Agent 可以出题、核对、写 `log` 和 `unknown`，把条目移入 `known` 必须在同一会话里得到闫博明确确认。提交前，把预览的 `text` 和 `diff` 展示给闫博，在同一会话里得到明确确认后，才用同一 name、同一 text、预览返回的身份提交。上面两句与两个工具 description 里的原文一致。学习与理解程度仍由项目所有者判断。
+人工确认与 `known` 写入约束以[下文工具参考](#yanos_note_create) `description` 原文及 [README](../README.md#写入笔记) 为准；学习与理解程度仍由项目所有者判断。
 
 确认之后再调同一个工具：`dry_run` 为 false 或不传，`expected_source` 填预览返回的 `source_sha256`，`name` 和 `text` 与预览时相同。成功响应里 `source_sha256` 是写后的整库身份；`previous_source_sha256` 在新建时为 null，在覆盖时为写前身份。只有目标文件已经存在且与 `text` 逐字节相同时，响应才多一个 `"unchanged": true`，并且不写盘（[`tools/mcp_note.c`](../tools/mcp_note.c) 的 `encode_commit`）。
 
