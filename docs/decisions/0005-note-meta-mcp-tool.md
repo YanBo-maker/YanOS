@@ -49,3 +49,5 @@
 - tag 筛选与 `meta list` 的文件名单不在本次范围，另开 Issue 并拆成两条：`meta list` 的 AND 筛选（0027:83）与 `search` 的 `tag:` 操作符（0027:97）。
 
 > **2026-10-30 更新：上一条的 `meta list` AND 筛选部分已被执行。** 「`meta list` 的 AND 筛选（0027:83）」已作为 **0041-R2**（`yanos_note_list`）实现并合入 main（[PR #113](https://github.com/YanBo-maker/YanOS/pull/113)，`21a3d58`），不再是「另开 Issue」的待办。本记录当时的排除是排期决定而非永久禁止，本次执行的正是它指定的第一条路径；保留原文以便追溯。`search` 的 `tag:` 操作符（0027:97）**仍未做**，该条继续有效，仍另行开 Issue。
+
+> **2026-12-26 更新**：上述第二条「`search` 的 `tag:` 操作符（0027:97）」已由 [0011 决策](0011-0046-mcp-tag-search.md) 与 [0046](../specs/0046-mcp-term-tag-search.md)（`--allow-term-search`：`yanos_term_search`）立项并交付合入 main（[PR #210](https://github.com/YanBo-maker/YanOS/pull/210)，`48e3e83`）。保留上文历史记录以便追溯。

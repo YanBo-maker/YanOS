@@ -1057,3 +1057,7 @@ Issue #179 的分层检查范围说明已本地完成：[检查器](../tests/lay
 ## 2026-12-26：启动 0046 阶段前替换的原「当前阶段」
 
 0037 笔记图片存储、Guest 终端观察与 MCP 读写工具已随 [PR #204](https://github.com/YanBo-maker/YanOS/pull/204)（`2201f03`）、[PR #205](https://github.com/YanBo-maker/YanOS/pull/205)（`156b86f`）与 [PR #207](https://github.com/YanBo-maker/YanOS/pull/207)（`81c86bc`）合入 main：图片原字节旁置于 `<realpath(image)>.assets/img/` 并由 `img.index` 纳入整库 `source_sha256`，Guest 终端提供 `images NAME` 观察引用与断链状态，Agent 可经 `--allow-image` 只读核验读取或受控预览/原子导入（含同哈希缺失旁置补回）。[规格与验收](specs/0037-note-images.md#verify-执行记录)。前端保持预留。
+
+## 2026-12-26：0046 阶段交付前替换的原「当前阶段」
+
+0046（MCP 词项检索与 `tag:` 标签 AND 过滤工具）规格已按 [决策 0005](decisions/0005-note-meta-mcp-tool.md) 与 [决策 0011](decisions/0011-0046-mcp-tag-search.md) 批准锁定，正在推进只读检索服务、`--allow-term-search` 开关与 `yanos_term_search` 实现；详见 [0046](specs/0046-mcp-term-tag-search.md)。前端保持预留。

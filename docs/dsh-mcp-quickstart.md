@@ -90,6 +90,6 @@ dsh 中的工具名带实例前缀，例如 `mcp__yanos_notes__yanos_search` 和
 
 ## 可选的概念与命题图
 
-已记录`@kg`声明的普通笔记库可通过[0045图工具](specs/0045-graph-mcp-tools.md)接入。在对应普通实例的args末尾加一项`--allow-graph`，无需启用写工具；重新启动服务并发现工具后，可调用yanos_graph_list、yanos_graph_query，再用返回的source_sha256与where读取原文块。同理，需要读取文件元数据头或按标签筛选名单时可在args末尾添加`--allow-meta`（[0041](specs/0041-note-meta-mcp-tool.md)）；需要列出或读取旁置图片时可添加`--allow-image`（与`--allow-write`和`--image-import-dir /absolute/path/import`同用时还可受控预览/原子导入图片，见[0037](specs/0037-note-images.md)）。图声明语法、参数、总数与响应大小限制见[知识图使用说明](knowledge-graph.md#通过mcp查询)，当前交付状态见[STATUS](STATUS.md)。
+已记录`@kg`声明的普通笔记库可通过[0045图工具](specs/0045-graph-mcp-tools.md)接入。在对应普通实例的args末尾加一项`--allow-graph`，无需启用写工具；重新启动服务并发现工具后，可调用yanos_graph_list、yanos_graph_query，再用返回的source_sha256与where读取原文块。同理，需要读取文件元数据头或按标签筛选名单时可在args末尾添加`--allow-meta`（[0041](specs/0041-note-meta-mcp-tool.md)）；需要无需向量索引直接执行词项与`tag:`标签AND检索时可添加`--allow-term-search`（[0046](specs/0046-mcp-term-tag-search.md)）；需要列出或读取旁置图片时可添加`--allow-image`（与`--allow-write`和`--image-import-dir /absolute/path/import`同用时还可受控预览/原子导入图片，见[0037](specs/0037-note-images.md)）。图声明语法、参数、总数与响应大小限制见[知识图使用说明](knowledge-graph.md#通过mcp查询)，当前交付状态见[STATUS](STATUS.md)。
 
 图与块读取只用镜像，不启动embedding；若此实例还要语义搜索，仍需前述真实索引、模型和runner。回答由dsh现用模型生成，工具返回的文本会进入该模型上下文，YanOS本身不生成答案。优先根据具体命题和原文条件解释；查不到图记录不能解释为用户不懂，也不把间接路径自动当成已记录命题。这里只描述接入方式，不代表整个笔记库已标注完整或Agent回答质量已经普遍验证。

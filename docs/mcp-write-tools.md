@@ -8,15 +8,15 @@
 
 规格见 [0035](specs/0035-agent-writable-knowledge.md)，并发裁定见 [0002](decisions/0002-B-write-concurrency.md)。始终可见的六个只读工具协议见 [0031](specs/0031-mcp-retrieval-tools.md) 和 [0033](specs/0033-block-mcp-navigation.md)。
 
-此外，元数据只读工具（`yanos_note_meta`、`yanos_note_list`）由独立开关 `--allow-meta` 门控（[0041](specs/0041-note-meta-mcp-tool.md)），知识图只读工具（`yanos_graph_list`、`yanos_graph_query`）由独立开关 `--allow-graph` 门控（[0045](specs/0045-graph-mcp-tools.md)），图片工具由独立开关 `--allow-image` 门控（[0037](specs/0037-note-images.md)，只读暴露 `yanos_image_list`、`yanos_image_read`，与 `--allow-write` 同时开启时再追加受控导入工具 `yanos_image_import` 并配合 `--image-import-dir DIR`）。`tools/list` 按固定顺序拼接已启用组：始终可见的六只读 →（`--allow-meta` 的 meta、list）→（`--allow-write` 的 create、replace）→（`--allow-graph` 的 graph_list、graph_query）→（`--allow-image` 的 image_list、image_read 及联锁 `--allow-write` 时的 image_import），共 16 种开关组合（6 至 15 个工具；未传 `--allow-image` 时既有 8 种组合逐字节不变）。其余只读开关不影响本文两个笔记写工具的行为。
+此外，元数据只读工具（`yanos_note_meta`、`yanos_note_list`）由独立开关 `--allow-meta` 门控（[0041](specs/0041-note-meta-mcp-tool.md)），知识图只读工具（`yanos_graph_list`、`yanos_graph_query`）由独立开关 `--allow-graph` 门控（[0045](specs/0045-graph-mcp-tools.md)），图片工具由独立开关 `--allow-image` 门控（[0037](specs/0037-note-images.md)，只读暴露 `yanos_image_list`、`yanos_image_read`，与 `--allow-write` 同时开启时再追加受控导入工具 `yanos_image_import` 并配合 `--image-import-dir DIR`），词项与标签只读检索工具（`yanos_term_search`）由独立开关 `--allow-term-search` 门控（[0046](specs/0046-mcp-term-tag-search.md)）。`tools/list` 按固定顺序拼接已启用组：始终可见的六只读 →（`--allow-meta` 的 meta、list）→（`--allow-write` 的 create、replace）→（`--allow-graph` 的 graph_list、graph_query）→（`--allow-image` 的 image_list、image_read 及联锁 `--allow-write` 时的 image_import）→（`--allow-term-search` 的 term_search），共 32 种开关组合（6 至 16 个工具；未传 `--allow-term-search` 时既有 16 种组合逐字节不变）。其余只读开关不影响本文两个笔记写工具的行为。
 
 ## `--allow-write`
 
 `yan_mcp` 的四个路径参数仍然必填：`--disk-image`、`--index`、`--model`、`--runner`。`--allow-write` 是不带值的开关，写两次会以退出码 2 打印 `ERROR USAGE`（[`tools/yan_mcp.c`](../tools/yan_mcp.c) 的 `options`）。默认关闭。
 
-关闭时，`tools/list` 不包含写工具（仅含始终可见的六个只读工具，以及 `--allow-meta` / `--allow-graph` / `--allow-image` 各自启用的只读工具，见上节；`yanos_image_import` 亦不会暴露）。调用 `yanos_note_create`、`yanos_note_replace`（或未同时开启 `--allow-write` 时的 `yanos_image_import`）走和未知工具名同一条路径：JSON-RPC 错误 `-32602`（Invalid params），不进入写工具（[`tools/mcp_protocol.c`](../tools/mcp_protocol.c) 里 `allow_write` 为假时不识别这些写工具名）。
+关闭时，`tools/list` 不包含写工具（仅含始终可见的六个只读工具，以及 `--allow-meta` / `--allow-graph` / `--allow-image` / `--allow-term-search` 各自启用的只读工具，见上节；`yanos_image_import` 亦不会暴露）。调用 `yanos_note_create`、`yanos_note_replace`（或未同时开启 `--allow-write` 时的 `yanos_image_import`）走和未知工具名同一条路径：JSON-RPC 错误 `-32602`（Invalid params），不进入写工具（[`tools/mcp_protocol.c`](../tools/mcp_protocol.c) 里 `allow_write` 为假时不识别这些写工具名）。
 
-打开时，`yanos_note_create`、`yanos_note_replace` 按固定顺序跟在六个基础只读工具（及可选的 `--allow-meta` 两工具）之后、可选的 `--allow-graph` 与 `--allow-image` 工具之前（若同时开启 `--allow-image`，`yanos_image_import` 追加在 `yanos_image_read` 之后）。
+打开时，`yanos_note_create`、`yanos_note_replace` 按固定顺序跟在六个基础只读工具（及可选的 `--allow-meta` 两工具）之后、可选的 `--allow-graph`、`--allow-image` 与 `--allow-term-search` 工具之前（若同时开启 `--allow-image`，`yanos_image_import` 追加在 `yanos_image_read` 之后、可选的 `yanos_term_search` 之前）。
 
 `initialize` 的 `serverInfo` 和现代结果 `_meta` 里的 `io.modelcontextprotocol/serverInfo` 都是 `{"name":"YanOS","version":"0035"}`。版本与开关无关（[`tools/mcp_protocol.c`](../tools/mcp_protocol.c) 的 `SERVER_INFO`）。
 
@@ -62,7 +62,7 @@ build/semantic/yan_mcp --allow-write \
 处理：
 
 - 写工具返回 `{"code":"BUSY"}`：有进程正持有排他锁（正在跑的 `yan_run --disk-image`，或一次还没返回的提交）。预览与提交都是 `LOCK_NB`，不会等。等对方退出后再调。服务里若已有一个工具调用未结束，父进程也会直接返回 `BUSY`，这时还没有去拿文件锁（[`tools/yan_mcp.c`](../tools/yan_mcp.c) 的 `handle`）。
-- 所有只读工具都不拿这把锁：始终可见的六个，以及由 `--allow-meta` 启用的 `yanos_note_meta`、`yanos_note_list`、由 `--allow-graph` 启用的 `yanos_graph_list`、`yanos_graph_query` 和由 `--allow-image` 启用的 `yanos_image_list`、`yanos_image_read`，同样只以只读方式打开镜像。
+- 所有只读工具都不拿这把锁：始终可见的六个，以及由 `--allow-meta` 启用的 `yanos_note_meta`、`yanos_note_list`、由 `--allow-graph` 启用的 `yanos_graph_list`、`yanos_graph_query`、由 `--allow-image` 启用的 `yanos_image_list`、`yanos_image_read` 和由 `--allow-term-search` 启用的 `yanos_term_search`，同样只以只读方式打开镜像。
 - 不要删 `<image>.lock` 来“解锁”。已经持有的 `flock` 挂在打开的描述符上；删掉路径再新建的是另一个文件。
 
 共享锁可以并存。排他锁在已有共享锁或另一把排他锁时返回 `YAN_FS_BUSY`，写工具把它映射成 `BUSY`。
