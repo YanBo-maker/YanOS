@@ -58,7 +58,7 @@ jobs:
           cmake --build curl-build --parallel && cmake --install curl-build
           cmake -S "yyjson-$yy" -B yyjson-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$deps"
           cmake --build yyjson-build --parallel && cmake --install yyjson-build
-          python3 -m venv "$deps/mcp-venv" && "$deps/mcp-venv/bin/pip" install -q mcp==2.3.0
+          python3 -m venv "$deps/mcp-venv" && "$deps/mcp-venv/bin/pip" install -q mcp==2.3.0 fastapi==0.115.12 httpx==0.28.1 uvicorn==0.34.0
           echo "YAN_DEPS=$deps" >> "$GITHUB_ENV"
       - name: Configure (Linux, Guest)
         if: runner.os == 'Linux'

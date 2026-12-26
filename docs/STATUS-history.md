@@ -1061,3 +1061,7 @@ Issue #179 的分层检查范围说明已本地完成：[检查器](../tests/lay
 ## 2026-12-26：0046 阶段交付前替换的原「当前阶段」
 
 0046（MCP 词项检索与 `tag:` 标签 AND 过滤工具）规格已按 [决策 0005](decisions/0005-note-meta-mcp-tool.md) 与 [决策 0011](decisions/0011-0046-mcp-tag-search.md) 批准锁定，正在推进只读检索服务、`--allow-term-search` 开关与 `yanos_term_search` 实现；详见 [0046](specs/0046-mcp-term-tag-search.md)。前端保持预留。
+
+## 2026-12-26：启动 0047 阶段前替换的原「当前阶段」
+
+0046 只读 MCP 词项检索与 `tag:` 标签 AND 过滤工具已随 [PR #210](https://github.com/YanBo-maker/YanOS/pull/210)（`48e3e83`）合入 main：Agent 可经 `--allow-term-search` 开启 `yanos_term_search`，无需向量索引或 `llama-server` 即可在 YanFS v1/v2 镜像上执行与 Guest `search [tag:TAG ...] TERMS...` 同源的同行词项与标签交集检索并核验 `source_sha256`。[规格与验收](specs/0046-mcp-term-tag-search.md#verify-执行记录)。前端保持预留。

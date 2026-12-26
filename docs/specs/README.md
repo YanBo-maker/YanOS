@@ -48,3 +48,4 @@
 | [0044](0044-evidence-knowledge-graph.md) | 有原文依据的概念与命题图 | Implemented | 无；扩展0032正文解释 | 无 |
 | [0045](0045-graph-mcp-tools.md) | Agent的只读知识图工具 | Implemented | 无；扩展0031/0035可选工具 | 无 |
 | [0046](0046-mcp-term-tag-search.md) | MCP 词项检索与 `tag:` 标签 AND 过滤工具 | Implemented | 无；扩展0031/0033/0041可选只读工具 | 无 |
+| [0047](0047-web-terminal-service.md) | 曜石黑在线终端、知识全息视图与特权指令审批服务 | Approved | 无；实现0001预留前端入口并复用既有工具与镜像锁 | 无 |

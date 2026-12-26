@@ -788,6 +788,17 @@ if(BUILD_TESTING)
                 "${YAN_TERMINAL_ELF}")
             set_tests_properties(yan_run_lock PROPERTIES TIMEOUT 60
                 SKIP_RETURN_CODE 77 LABELS "0035-R5-AC3")
+            if(TARGET yan_graph)
+                set(_web_py "${Python3_EXECUTABLE}")
+                if(YAN_MCP_SDK_PYTHON)
+                    set(_web_py "${YAN_MCP_SDK_PYTHON}")
+                endif()
+                add_test(NAME web_terminal_service COMMAND "${_web_py}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_terminal_service.py"
+                    $<TARGET_FILE:yan_mkfs> $<TARGET_FILE:yan_run> "${YAN_TERMINAL_ELF}" $<TARGET_FILE:yan_graph>)
+                set_tests_properties(web_terminal_service PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77
+                    LABELS "0047-R1-AC1;0047-R1-AC2;0047-R2-AC1;0047-R2-AC2;0047-R2-AC3")
+            endif()
         endif()
 
         # 0044 R1 allocation-failure proof. It links the real graph core and

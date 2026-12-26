@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-0046 只读 MCP 词项检索与 `tag:` 标签 AND 过滤工具已随 [PR #210](https://github.com/YanBo-maker/YanOS/pull/210)（`48e3e83`）合入 main：Agent 可经 `--allow-term-search` 开启 `yanos_term_search`，无需向量索引或 `llama-server` 即可在 YanFS v1/v2 镜像上执行与 Guest `search [tag:TAG ...] TERMS...` 同源的同行词项与标签交集检索并核验 `source_sha256`。[规格与验收](specs/0046-mcp-term-tag-search.md#verify-执行记录)。前端保持预留。
+0047（曜石黑在线 YanOS 终端、知识体系全息视图与特权指令审批服务）规格已按 [决策 0012](decisions/0012-0047-web-terminal-and-privileges.md) 批准锁定（`Python FastAPI` + `React / TypeScript / Tailwind CSS` 单端口托管于独立 `web/` 目录），R1/R2 后端与特权指令审批服务已本地实现并待 PR-1 CI 核验，正在推进 R3/R4 曜石黑前端与知识体系全息视图；详见 [0047](specs/0047-web-terminal-service.md)。
 
 ## 已交付能力
 
@@ -65,12 +65,12 @@
 - 后续 RISC-V 指令、特权机制与设备的分阶段支持范围。
 - ACT4 自带构建系统、UDB 配置与框架生成 RVMODEL 的接入方式。
 - YanFS 的后续格式、事务恢复与层次目录（初版语义由 0021 锁定，多块目录由 0036 扩展）。
-- 前端页面与图形界面的方案、框架和启动时机（保持预留，由项目所有者确定）。
+- 其余未立项图形界面与自动关系抽取（0047 在线专属终端服务已按 [决策 0012](decisions/0012-0047-web-terminal-and-privileges.md) 立项推进）。
 - 项目许可证。
 
 ## 下一步
 
-[决策 0001](decisions/0001-roadmap-A-D-B.md)–[0011](decisions/0011-0046-mcp-tag-search.md) 中已立项的 0033–0037、0040–0046 均已合入 `main`（规格状态均已归口为 `Implemented`）；C（U-mode / syscall）继续暂缓，前端保持预留。
+[决策 0001](decisions/0001-roadmap-A-D-B.md)–[0011](decisions/0011-0046-mcp-tag-search.md) 中已立项的 0033–0037、0040–0046 均已合入 `main`（`Implemented`）；当前按 [决策 0012](decisions/0012-0047-web-terminal-and-privileges.md) 推进 [0047](specs/0047-web-terminal-service.md) 在线专属终端服务；C（U-mode / syscall）继续暂缓。
 
 ## 历史归档
 
