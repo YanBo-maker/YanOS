@@ -392,6 +392,11 @@ if(YAN_BUILD_SEMANTIC)
     target_include_directories(yan_mcp_image PUBLIC tools)
     target_link_libraries(yan_mcp_image PUBLIC yan_image_assets PRIVATE yyjson::yyjson)
     target_compile_options(yan_mcp_image PRIVATE ${YAN_WARNINGS})
+    add_library(yan_mcp_term_search STATIC tools/mcp_term_search.c)
+    target_include_directories(yan_mcp_term_search PUBLIC tools)
+    target_link_libraries(yan_mcp_term_search PUBLIC yan_search_terms yan_semantic_posix
+                          PRIVATE yyjson::yyjson)
+    target_compile_options(yan_mcp_term_search PRIVATE ${YAN_WARNINGS})
     add_library(yan_mcp_protocol STATIC tools/mcp_protocol.c)
     target_include_directories(yan_mcp_protocol PUBLIC tools)
     target_link_libraries(yan_mcp_protocol PUBLIC yan_semantic_text yan_blocks_format
@@ -472,6 +477,14 @@ if(BUILD_TESTING)
             set_tests_properties(semantic_runner_pid PROPERTIES TIMEOUT 30)
         endif()
         if(YAN_BUILD_SEMANTIC)
+            add_executable(test_mcp_term_search tests/test_mcp_term_search.c)
+            target_link_libraries(test_mcp_term_search PRIVATE yan_mcp_term_search
+                                  yyjson::yyjson unity::framework)
+            target_link_options(test_mcp_term_search PRIVATE -Wl,--wrap=yan_search_terms)
+            target_compile_options(test_mcp_term_search PRIVATE ${YAN_WARNINGS})
+            add_test(NAME mcp_term_search_unit COMMAND test_mcp_term_search)
+            set_tests_properties(mcp_term_search_unit PROPERTIES TIMEOUT 30
+                LABELS "0046-R1-AC1")
             add_executable(test_mcp_protocol tests/test_mcp_protocol.c tools/mcp_worker.c)
             target_link_libraries(test_mcp_protocol PRIVATE yan_mcp_protocol yan_block_query
                                   yan_mcp_graph yan_semantic_llama yan_semantic_json
